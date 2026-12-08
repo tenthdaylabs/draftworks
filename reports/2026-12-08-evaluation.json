@@ -1,0 +1,575 @@
+{
+ "date": "2026-12-08",
+ "started": "2026-12-08 16:01:53 UTC",
+ "seed": 2026,
+ "machine": {
+  "platform": "Linux x86_64",
+  "python": "3.13.18",
+  "cpus": 2,
+  "blender": "5.2.5 LTS",
+  "how": "bpy module"
+ },
+ "templates": [
+  {
+   "id": "house_g1",
+   "ok": true,
+   "error": null,
+   "seconds": 1.02,
+   "engine_seconds": 0.2,
+   "failed_checks": [],
+   "warnings": 0
+  },
+  {
+   "id": "house_gable",
+   "ok": true,
+   "error": null,
+   "seconds": 0.8,
+   "engine_seconds": 0.1,
+   "failed_checks": [],
+   "warnings": 0
+  },
+  {
+   "id": "house_30x40",
+   "ok": true,
+   "error": null,
+   "seconds": 0.86,
+   "engine_seconds": 0.2,
+   "failed_checks": [],
+   "warnings": 0
+  },
+  {
+   "id": "apartment_g3",
+   "ok": true,
+   "error": null,
+   "seconds": 1.09,
+   "engine_seconds": 0.4,
+   "failed_checks": [],
+   "warnings": 0
+  },
+  {
+   "id": "flyover",
+   "ok": true,
+   "error": null,
+   "seconds": 0.86,
+   "engine_seconds": 0.1,
+   "failed_checks": [],
+   "warnings": 0
+  },
+  {
+   "id": "truss_river",
+   "ok": true,
+   "error": null,
+   "seconds": 0.97,
+   "engine_seconds": 0.2,
+   "failed_checks": [],
+   "warnings": 0
+  },
+  {
+   "id": "cable_stayed",
+   "ok": true,
+   "error": null,
+   "seconds": 0.98,
+   "engine_seconds": 0.2,
+   "failed_checks": [],
+   "warnings": 0
+  }
+ ],
+ "variants": {
+  "building": {
+   "built": 24,
+   "passed": 24,
+   "random_draws": 31,
+   "rejected_by_rules": 7,
+   "rejection_codes": {
+    "setback_rear": 5,
+    "setback_left": 3,
+    "setback_right": 3
+   },
+   "timing": {
+    "n": 24,
+    "min_s": 0.84,
+    "median_s": 1.02,
+    "max_s": 1.24
+   },
+   "failures": []
+  },
+  "bridge_girder": {
+   "built": 8,
+   "passed": 8,
+   "random_draws": 8,
+   "rejected_by_rules": 0,
+   "rejection_codes": {},
+   "timing": {
+    "n": 8,
+    "min_s": 0.74,
+    "median_s": 0.83,
+    "max_s": 1.04
+   },
+   "failures": []
+  },
+  "bridge_truss": {
+   "built": 8,
+   "passed": 8,
+   "random_draws": 8,
+   "rejected_by_rules": 0,
+   "rejection_codes": {},
+   "timing": {
+    "n": 8,
+    "min_s": 0.77,
+    "median_s": 0.87,
+    "max_s": 0.99
+   },
+   "failures": []
+  },
+  "bridge_cable_stayed": {
+   "built": 8,
+   "passed": 8,
+   "random_draws": 8,
+   "rejected_by_rules": 0,
+   "rejection_codes": {},
+   "timing": {
+    "n": 8,
+    "min_s": 0.86,
+    "median_s": 0.9,
+    "max_s": 1.01
+   },
+   "failures": []
+  }
+ },
+ "bad_inputs": [
+  {
+   "name": "not an object",
+   "stopped_by_rules": true,
+   "expected_code": "spec",
+   "codes": [
+    "spec"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "no kind",
+   "stopped_by_rules": true,
+   "expected_code": "kind",
+   "codes": [
+    "kind"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "unknown kind",
+   "stopped_by_rules": true,
+   "expected_code": "kind",
+   "codes": [
+    "kind"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "no storeys",
+   "stopped_by_rules": true,
+   "expected_code": "storeys",
+   "codes": [
+    "storeys"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "footprint of two points",
+   "stopped_by_rules": true,
+   "expected_code": "footprint",
+   "codes": [
+    "footprint"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "self-crossing footprint",
+   "stopped_by_rules": true,
+   "expected_code": "footprint",
+   "codes": [
+    "footprint"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "storey height as text",
+   "stopped_by_rules": true,
+   "expected_code": "storey_height",
+   "codes": [
+    "storey_height"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "negative storey height",
+   "stopped_by_rules": true,
+   "expected_code": "storey_height",
+   "codes": [
+    "storey_height"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "storeys overlap",
+   "stopped_by_rules": true,
+   "expected_code": "storey_order",
+   "codes": [
+    "storey_order"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "slab thicker than storey",
+   "stopped_by_rules": true,
+   "expected_code": "opening_height",
+   "codes": [
+    "opening_height"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "duplicate wall id",
+   "stopped_by_rules": true,
+   "expected_code": "wall_id",
+   "codes": [
+    "wall_id",
+    "wall_loop"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "wall on missing storey",
+   "stopped_by_rules": true,
+   "expected_code": "wall_storey",
+   "codes": [
+    "wall_loop",
+    "wall_storey"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "exterior walls out of order",
+   "stopped_by_rules": true,
+   "expected_code": "wall_loop",
+   "codes": [
+    "wall_loop"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "opening on missing wall",
+   "stopped_by_rules": true,
+   "expected_code": "opening_wall",
+   "codes": [
+    "opening_wall"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "opening past wall end",
+   "stopped_by_rules": true,
+   "expected_code": "opening_fit",
+   "codes": [
+    "opening_fit"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "opening taller than wall",
+   "stopped_by_rules": true,
+   "expected_code": "opening_height",
+   "codes": [
+    "opening_height"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "overlapping openings",
+   "stopped_by_rules": true,
+   "expected_code": "opening_overlap",
+   "codes": [
+    "opening_overlap"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "unknown fill type",
+   "stopped_by_rules": true,
+   "expected_code": "structure",
+   "codes": [
+    "structure"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "unknown room usage",
+   "stopped_by_rules": true,
+   "expected_code": "structure",
+   "codes": [
+    "structure"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "stair outside footprint",
+   "stopped_by_rules": true,
+   "expected_code": "stair_fit",
+   "codes": [
+    "stair_fit"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "gable on L footprint",
+   "stopped_by_rules": true,
+   "expected_code": "gable",
+   "codes": [
+    "gable"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "house of 4 by 4 m",
+   "stopped_by_rules": true,
+   "expected_code": null,
+   "codes": [
+    "opening_overlap"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "building over plot",
+   "stopped_by_rules": true,
+   "expected_code": "setback_left",
+   "codes": [
+    "setback_left",
+    "setback_right"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "setbacks fill the plot",
+   "stopped_by_rules": true,
+   "expected_code": "setbacks",
+   "codes": [
+    "setbacks"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "negative setback",
+   "stopped_by_rules": true,
+   "expected_code": "structure",
+   "codes": [
+    "structure"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "no spans",
+   "stopped_by_rules": true,
+   "expected_code": "spans",
+   "codes": [
+    "spans"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "negative span",
+   "stopped_by_rules": true,
+   "expected_code": "spans",
+   "codes": [
+    "spans"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "span as text",
+   "stopped_by_rules": true,
+   "expected_code": "spans",
+   "codes": [
+    "spans"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "unknown bridge type",
+   "stopped_by_rules": true,
+   "expected_code": "type",
+   "codes": [
+    "type"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "zero lanes",
+   "stopped_by_rules": true,
+   "expected_code": "lanes",
+   "codes": [
+    "lanes"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "half a lane",
+   "stopped_by_rules": true,
+   "expected_code": "lanes",
+   "codes": [
+    "lanes"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "cable-stayed with two spans",
+   "stopped_by_rules": true,
+   "expected_code": "cable_spans",
+   "codes": [
+    "cable_spans"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "girders missing",
+   "stopped_by_rules": true,
+   "expected_code": "structure",
+   "codes": [
+    "structure"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "truss panel longer than half span",
+   "stopped_by_rules": true,
+   "expected_code": "truss_panel",
+   "codes": [
+    "truss_panel"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "unknown crossing",
+   "stopped_by_rules": true,
+   "expected_code": "structure",
+   "codes": [
+    "structure"
+   ],
+   "engine_refused": true
+  },
+  {
+   "name": "span of 2000 m",
+   "stopped_by_rules": true,
+   "expected_code": "spans",
+   "codes": [
+    "spans",
+    "structure"
+   ],
+   "engine_refused": true
+  }
+ ],
+ "renders": [
+  {
+   "id": "house_g1",
+   "ok": true,
+   "error": null,
+   "seconds": 103.27,
+   "stills": 4,
+   "device": "CPU",
+   "samples": 24,
+   "size": [
+    960,
+    540
+   ],
+   "note": "No GPU was found for Cycles, so this build rendered on the CPU."
+  },
+  {
+   "id": "house_gable",
+   "ok": true,
+   "error": null,
+   "seconds": 107.39,
+   "stills": 4,
+   "device": "CPU",
+   "samples": 24,
+   "size": [
+    960,
+    540
+   ],
+   "note": "No GPU was found for Cycles, so this build rendered on the CPU."
+  },
+  {
+   "id": "house_30x40",
+   "ok": true,
+   "error": null,
+   "seconds": 99.79,
+   "stills": 4,
+   "device": "CPU",
+   "samples": 24,
+   "size": [
+    960,
+    540
+   ],
+   "note": "No GPU was found for Cycles, so this build rendered on the CPU."
+  },
+  {
+   "id": "apartment_g3",
+   "ok": true,
+   "error": null,
+   "seconds": 102.34,
+   "stills": 4,
+   "device": "CPU",
+   "samples": 24,
+   "size": [
+    960,
+    540
+   ],
+   "note": "No GPU was found for Cycles, so this build rendered on the CPU."
+  },
+  {
+   "id": "flyover",
+   "ok": true,
+   "error": null,
+   "seconds": 75.31,
+   "stills": 4,
+   "device": "CPU",
+   "samples": 24,
+   "size": [
+    960,
+    540
+   ],
+   "note": "No GPU was found for Cycles, so this build rendered on the CPU."
+  },
+  {
+   "id": "truss_river",
+   "ok": true,
+   "error": null,
+   "seconds": 80.12,
+   "stills": 4,
+   "device": "CPU",
+   "samples": 24,
+   "size": [
+    960,
+    540
+   ],
+   "note": "No GPU was found for Cycles, so this build rendered on the CPU."
+  },
+  {
+   "id": "cable_stayed",
+   "ok": true,
+   "error": null,
+   "seconds": 78.02,
+   "stills": 4,
+   "device": "CPU",
+   "samples": 24,
+   "size": [
+    960,
+    540
+   ],
+   "note": "No GPU was found for Cycles, so this build rendered on the CPU."
+  }
+ ],
+ "volume_checks": {
+  "count": 94,
+  "max_abs_m3": 0.005,
+  "max_rel": 1.5e-05
+ },
+ "finished": "2026-12-08 16:14:00 UTC"
+}

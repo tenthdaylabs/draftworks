@@ -43,7 +43,7 @@ The quantities are not measured from the model; they are worked out in Python fr
 - **Slabs.** The footprint, offset to the outer face of the walls, is split into a grid of cells, with the stair holes left out (`geom.grid_cells`, `core.grid_slab`). Python adds up the same cells.
 - **Deck.** Deck slab, wearing course on the carriageway and raised footpaths.
 
-Blender's `bmesh.calc_volume` gives the volume of each closed mesh. The check passes when the two agree within 1 percent. In every build I have run they agree within 0.003 cubic metres.
+Blender's `bmesh.calc_volume` gives the volume of each closed mesh. The check passes when the two agree within 1 percent. In the evaluation run of 8 December 2026 the largest gap over 94 checks was 0.005 cubic metres.
 
 Things the quantities leave out: plinth fill, foundations, lintels, sunshades, stair concrete, reinforcement, wastage. Plaster is both faces of every wall on the centre-line length, with openings out and no jambs.
 

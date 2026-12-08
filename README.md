@@ -1,0 +1,144 @@
+<p align="center"><img src="web/brand/logo.svg" alt="Tenth Day Labs" height="48"></p>
+
+# Draftworks
+
+**Concept 3D design of buildings and bridges, from a checked spec.** Type a few sizes in the browser. Draftworks checks them against building and road rules, draws dimensioned plans, works out rough quantities, then has Blender build the 3D model and renders. It measures the built model against what you asked for.
+
+By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own computer, with no account and no internet.
+
+> These are **concept models**, for explaining an idea and comparing options. They are not construction drawings, not a structural design and not a sanctioned plan. A real building or bridge needs an architect and a structural engineer, and your city's rules decide what you may build.
+
+<table>
+<tr>
+<td><img src="docs/img/house_30x40-hero.jpg" alt="House on a 30 by 40 ft plot, rendered by Blender"></td>
+<td><img src="docs/img/cable_stayed-hero.jpg" alt="Cable-stayed bridge, rendered by Blender"></td>
+</tr>
+<tr>
+<td><img src="docs/img/screen-design.png" alt="Design tab with size fields and a live floor plan"></td>
+<td><img src="docs/img/screen-quantities.png" alt="Quantities tab with areas, brickwork and concrete"></td>
+</tr>
+</table>
+
+## Who it is for
+
+- **Small builders, contractors and site engineers** who want a quick concept model, a dimensioned plan, a rule check and rough quantities to show a client before paying for full drawings. Plot size, setbacks, coverage and FSI are on the Design tab, and the units can be feet and inches.
+- **Civil engineering and architecture students and teachers.** Change a room size, a stair bay or a span and see how the rules respond: clear room sizes, stair risers and treads, parapets, carriageway widths, girder and truss depth for a span.
+- **Developers who want to drive Blender from a checked spec** instead of loose scripts. Spec in, rules, build, then the built model is measured against the spec. Everything except the engine is plain Python with no dependencies.
+- **People planning a house** who want to see roughly what a plot can hold before they talk to an architect.
+
+## Quick start
+
+You need **Python 3.10 or newer** and **Blender 5.2 LTS** ([blender.org](https://www.blender.org/download/)). Nothing else. The app finds Blender in its usual install folder; if it does not, put the full path in `config.json` under `"blender"`.
+
+**Windows.** Download or clone this repository, then double-click `start_app.bat`. Your browser opens at http://127.0.0.1:8777. Keep the black window open while you work.
+
+**macOS and Linux.** Download or clone this repository, then in a terminal in its folder:
+
+```
+./start_app.sh
+```
+
+(or `sh start_app.sh`). Your browser opens at http://127.0.0.1:8777. Keep the terminal open while you work.
+
+Then press **New design** and pick a starting point. Without Blender you can still design, check, draw, export DXF and see quantities; only the 3D model and renders need it.
+
+Starting points: house (ground plus one), single-storey gable house, house on a 30 by 40 ft plot, walk-up block (ground plus three), two-lane girder flyover, steel truss river bridge, cable-stayed bridge.
+
+<table>
+<tr>
+<td><img src="docs/img/screen-site-plan.png" alt="Site plan in feet and inches with setback lines"></td>
+<td><img src="docs/img/screen-paste-spec.png" alt="Paste a spec, with two rule errors shown beside it"></td>
+</tr>
+<tr>
+<td><img src="docs/img/screen-checks.png" alt="Checks tab: the built L-shaped house measured against its spec"></td>
+<td><img src="docs/img/screen-3d-model.png" alt="3D model tab showing a steel truss river bridge"></td>
+</tr>
+</table>
+
+More renders: [house](docs/img/house_g1-hero.jpg), [its front view](docs/img/house_g1-front.jpg), [gable house](docs/img/house_gable-hero.jpg), [walk-up block](docs/img/apartment_g3-hero.jpg), [girder flyover](docs/img/flyover-hero.jpg), [truss bridge](docs/img/truss_river-hero.jpg), [cable-stayed bridge from above](docs/img/cable_stayed-top.jpg). All from the evaluation run, at draft quality.
+
+## What each tab does
+
+| Tab | What you get |
+|---|---|
+| Design | Size fields and a live drawing. Metres or feet and inches. For buildings, an optional plot with setbacks, road side and your own coverage and FSI limits. Changes save as you make them. |
+| 3D model | Orbit view of the built model. GLB download. |
+| Renders | Hero, rear or deck, front or side, and top views. Optional turntable video. Blender file download. |
+| Drawings | Floor plan per storey with clear room sizes, site plan, or bridge side elevation. Every sheet has a title block. Download as SVG or DXF (opens in LibreCAD and AutoCAD). |
+| Quantities | Built-up and carpet areas, wall lengths, brickwork, plaster, slab concrete, flooring, parapet, a door and window schedule; for bridges deck, girders, piers, pylons, cables and truss members. CSV download. Type your own unit rates for a rough cost; none are built in. |
+| Checks | Rule errors and guidelines before a build, and the built model measured against the spec after it. |
+| Spec | The whole design as JSON. Edit it, or paste a spec written by hand or by any assistant: the rule check runs beside it and decides whether it is used. |
+| Activity | Build progress and logs, including a note when rendering fell back from the GPU to the CPU. |
+
+## Command line
+
+For people who do not want the browser. It finds Blender the same way the app does.
+
+```
+python draftworks.py templates                      # list the starting points
+python draftworks.py new house_30x40 house.json     # write one as a spec file
+python draftworks.py validate house.json            # rule check; exit code 1 on errors
+python draftworks.py quantities house.json --csv    # concept quantities
+python draftworks.py draw house.json out/ --units ft    # SVG and DXF drawings, quantities.csv
+python draftworks.py build house.json out/ --outputs stills,glb   # build in Blender
+python draftworks.py blender                        # which Blender will be used
+```
+
+## What has been tested, with numbers
+
+All on one Linux machine (2 CPUs, no GPU) with the Blender 5.2.5 Python module (`bpy`), on 8 December 2026. The full report is [reports/2026-12-08-evaluation.md](reports/2026-12-08-evaluation.md); run `python scripts/evaluate.py --renders` to make your own.
+
+- **Starting points:** all 7 build through the engine and pass every acceptance check, about 1 second each without renders, with no rule warnings.
+- **Random variants:** 48 random designs built and checked: 24 buildings (1 to 5 floors, 6 to 16 m wide, flat or gable roof, some on plots) and 8 each of girder, truss and cable-stayed bridges. All 48 passed every check. Of 31 random building draws, the rules stopped 7 before building, all for crossing a setback line.
+- **Bad inputs:** 36 deliberately broken specs (missing fields, text where numbers belong, crossing footprints, overlapping openings, walls out of order, a building bigger than its plot, negative spans and more). The rules stopped all 36, and the engine refused all 36 when run directly.
+- **Quantities against the model:** every build compares the mesh volume of walls and slabs (or the deck) with the quantities worked out in Python. They have to agree within 1 percent. Across the 94 volume checks in that run the largest gap was 0.005 cubic metres (0.0015 percent). The quantity formulas are also tested against hand arithmetic on simple shapes (`tests/test_quantities.py`).
+- **Full builds with renders** (draft quality, 960 x 540, four stills and a GLB, on the CPU): all 7 starting points passed, 75 to 107 seconds each (median 99.8 s). Houses take about 100 s, bridges about 78 s.
+- **Test suite:** 130 tests pass with `bpy` installed (Python 3.13). Without Blender, 119 pass and the 11 engine tests are skipped, on Python 3.10 and 3.13.
+- **DXF:** every drawing of every starting point is read back with ezdxf and audited with no errors. I have not opened them in AutoCAD or LibreCAD myself.
+- **Browser:** every tab looked at in Chromium at 1920 x 1080 and 1440 x 900, with no console errors.
+
+## What has not been tested
+
+- **Windows and macOS have not been tested.** The launchers, the Blender search paths and the GPU set-up for those systems are written carefully (paths with spaces, no shell assumptions) but have never been run there. Reports welcome.
+- **The Blender program itself** (as opposed to the `bpy` module) has not been run with this version.
+- **GPU rendering** has not been tested; there was no GPU. The fallback to the CPU when no GPU is found has been tested. A GPU that fails part way through a render should also fall back, but I could not make that happen here.
+- **Turntable videos** (they need ffmpeg) were not part of the runs above.
+- **The GitHub Actions workflow** in `.github/workflows/tests.yml` cannot run until the repository is public.
+- **Browsers other than Chromium.**
+
+## Limits
+
+- Concept models. No structure is designed: girder, truss and pylon sizes are proportion rules, not calculations.
+- Rule numbers come from the 2005 text of the National Building Code of India (Part 3), IRC:5-2015 and textbook rules of thumb. The 2016 code was withdrawn on 30 April 2026 and replaced by the National Building Construction Standards 2026, which I have not read. City bye-laws differ. [docs/RULES.md](docs/RULES.md) gives the source of every number and marks the rules of thumb. None of it is legal compliance.
+- No setback, coverage or FSI numbers are built in, because they differ by city and plot size. You type them.
+- Quantities are from the model geometry: no foundations, lintels, reinforcement or wastage. Not a bill of quantities for tendering.
+- The Design tab makes one fixed room layout for buildings. Other layouts (an L-shaped house, your own rooms) mean writing the spec: see [docs/WRITING-A-SPEC.md](docs/WRITING-A-SPEC.md).
+- Bridges are straight, level and of three types. No arch or suspension bridges, no curves, no gradients.
+- One build runs at a time.
+
+## How it works, in six lines
+
+1. A design is one JSON spec in metres. The form makes it from a few sizes, or you write it ([docs/SPEC.md](docs/SPEC.md)).
+2. Pure Python rules check it; errors stop a build.
+3. Pure Python turns it into plans, elevations, DXF and quantities, so all of that works without Blender.
+4. A local server runs Blender in the background, which builds the model from the same spec with plain meshes, no booleans.
+5. The built model is measured against the spec: counts, sizes, ground contact and volumes.
+6. Blender renders and exports, and everything lands in a dated build folder with a `report.json`.
+
+More in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+
+## Development
+
+```
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt        # pytest and ezdxf, for the tests only
+.venv/bin/python -m pytest
+```
+
+Engine tests need the `bpy` module (`pip install -r requirements-engine.txt`, Python 3.13) and are skipped without it. See [CONTRIBUTING.md](CONTRIBUTING.md) for the house rules and [CHANGELOG.md](CHANGELOG.md) for what changed.
+
+The app's server uses only the Python standard library. It listens on 127.0.0.1, makes no network calls and calls no paid service. three.js is included in `web/vendor` under its MIT licence.
+
+## Licence
+
+MIT. Copyright (c) 2026 Tenth Day Labs. See [LICENSE](LICENSE).
