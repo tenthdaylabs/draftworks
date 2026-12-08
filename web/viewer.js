@@ -27,6 +27,8 @@ export async function openViewer(el, url) {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
     const m = o.material;
+    // Steel is very metallic in the Blender materials. With no environment map here it would look black.
+    if (m && m.metalness > 0.5) m.metalness = 0.25;
     if (m && m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = 0.35; m.roughness = 0.05; m.depthWrite = false; }
   });
   scene.add(model);

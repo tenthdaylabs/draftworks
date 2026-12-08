@@ -204,12 +204,16 @@ function paneDesign(p) {
       if (type === "check") { fs.append(h("label", { class: "check" }, input = h("input", { type: "checkbox", name: key, checked: !!params[key], onchange: on }), label)); continue; }
       let lab = label;
       if (typeof type === "object") input = h("select", { name: key, onchange: on }, Object.entries(type).map(([v, l]) => h("option", { value: v, selected: params[key] === v }, l)));
-      else if (type === "spans") { input = h("input", { name: key, "data-kind": "spans", value: (params[key] || []).map(showLen).join(", "), onchange: on }); lab = label + (S.units === "ft" ? "" : ", m"); }
+      else if (type === "spans") {
+        const shown = (params[key] || []).map(showLen).join(", ");
+        input = h("input", { name: key, "data-kind": "spans", value: shown, "data-shown": shown, "data-orig": JSON.stringify(params[key] || []), onchange: on });
+        lab = label + (S.units === "ft" ? "" : ", m");
+      }
       else if (type === "color") input = h("input", { type: "color", name: key, value: params[key], onchange: on });
       else if (type === "len") {
         lab = label + unit;
         input = S.units === "ft"
-          ? h("input", { name: key, "data-kind": "len", value: showLen(params[key]), placeholder: optional ? "none" : "", inputmode: "text", onchange: on })
+          ? h("input", { name: key, "data-kind": "len", value: showLen(params[key]), "data-shown": showLen(params[key]), "data-orig": params[key] ?? "", placeholder: optional ? "none" : "", inputmode: "text", onchange: on })
           : h("input", { type: "number", name: key, "data-kind": "len", value: params[key] ?? "", step, min: 0, placeholder: optional ? "none" : "", onchange: on });
       } else input = h("input", { type: "number", name: key, "data-kind": type, value: params[key] ?? "", step, min: type === "int" ? 1 : 0, placeholder: optional ? "none" : "", onchange: on });
       fs.append(h("label", { class: "field" + (type === "spans" ? " full" : "") }, lab, input));
@@ -230,7 +234,12 @@ function queueSave(form) {
       el.classList.remove("badval");
       const kind = el.dataset.kind;
       if (el.type === "checkbox") params[el.name] = el.checked;
-      else if (kind === "len") {
+      else if (kind === "len" && el.dataset.shown !== undefined && el.value === el.dataset.shown) {
+        // untouched in feet mode: keep the exact metres, so rounding to the inch never creeps into the spec
+        params[el.name] = el.dataset.orig === "" ? null : Number(el.dataset.orig);
+      } else if (kind === "spans" && el.value === el.dataset.shown) {
+        params.spans = JSON.parse(el.dataset.orig);
+      } else if (kind === "len") {
         const v = readLen(el.value);
         if (Number.isNaN(v)) { el.classList.add("badval"); bad = true; } else params[el.name] = v;
       } else if (kind === "spans") {

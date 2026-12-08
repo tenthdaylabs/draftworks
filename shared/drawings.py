@@ -73,7 +73,7 @@ def _dim(b, x0, y0, x1, y1, text, off=0):
              % (mx, my - 6 + off, FONT, HALO, INK, rot, mx, my, escape(text)))
 
 
-def _gap(b, p0, p1, text):
+def _gap(b, p0, p1, text, anchor=None):
     """Short dimension (setbacks). The label stays level and sits beside the line, on a halo."""
     b.append('<g stroke="%s" stroke-width="1">' % SOFT)
     b.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (p0[0], p0[1], p1[0], p1[1]))
@@ -83,6 +83,10 @@ def _gap(b, p0, p1, text):
     mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
     if abs(p1[0] - p0[0]) < 1:   # vertical line: label to the right
         b.append('<text x="%.1f" y="%.1f" %s %s font-size="12" fill="%s">%s</text>' % (mx + 7, my + 4, FONT, HALO, INK, escape(text)))
+    elif anchor == "start":      # label starts just past the right end of the line
+        b.append('<text x="%.1f" y="%.1f" %s %s font-size="12" fill="%s">%s</text>' % (max(p0[0], p1[0]) + 6, my - 7, FONT, HALO, INK, escape(text)))
+    elif anchor == "end":        # label ends just before the left end of the line
+        b.append('<text x="%.1f" y="%.1f" %s %s font-size="12" fill="%s" text-anchor="end">%s</text>' % (min(p0[0], p1[0]) - 6, my - 7, FONT, HALO, INK, escape(text)))
     else:                        # horizontal line: label above
         b.append('<text x="%.1f" y="%.1f" %s %s font-size="12" fill="%s" text-anchor="middle">%s</text>' % (mx, my - 7, FONT, HALO, INK, escape(text)))
 
@@ -251,12 +255,13 @@ def site_svg(spec, units="m"):
     a, c = P(px0, py0), P(px0, py1)
     _dim(b, a[0] - off, a[1], c[0] - off, c[1], "plot " + U.length(py1 - py0, units))
     sb = n["setbacks"]
-    xm, ym = (fx0 + fx1) / 2, (fy0 + fy1) / 2
+    xm, ym = (fx0 + fx1) / 2, fy0 + 0.25 * (fy1 - fy0)    # side gaps low down, clear of the building label
     for side, (u0, u1) in (("front", (P(xm, py0), P(xm, fy0))), ("rear", (P(xm, fy1), P(xm, py1))),
                            ("left", (P(px0, ym), P(fx0, ym))), ("right", (P(fx1, ym), P(px1, ym)))):
         gap = {"front": fy0 - py0, "rear": py1 - fy1, "left": fx0 - px0, "right": px1 - fx1}[side]
         if gap > 0.05:
-            _gap(b, u0, u1, "%s %s (min %s)" % (side, U.length(gap, units), U.length(sb[side], units)) if sb[side] else "%s %s" % (side, U.length(gap, units)))
+            _gap(b, u0, u1, "%s %s (min %s)" % (side, U.length(gap, units), U.length(sb[side], units)) if sb[side] else "%s %s" % (side, U.length(gap, units)),
+                 {"left": "start", "right": "end"}.get(side))
     lim = n["limits"]
     txt = "Site plan. Plot %s. Ground coverage %.1f%%%s. FSI %.2f%s." % (
         U.area(n["plot_area"], units), n["coverage_pct"],
