@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draftworks by Tenth Day Labs</title>
+<link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/"}}</script>
+</head>
+<body>
+<aside id="rail">
+  <div class="brand">
+    <img src="brand/logo-mark.svg" alt="Tenth Day Labs logo">
+    <b>Draftworks</b>
+    <a href="https://tenthdaylabs.com" target="_blank" rel="noopener">by Tenth Day Labs</a>
+  </div>
+  <button id="newBtn" class="btn primary wide">New design</button>
+  <nav id="projects" aria-label="Designs"></nav>
+  <div id="engine" class="engine"></div>
+</aside>
+<main id="main"></main>
+<dialog id="newDlg">
+  <form method="dialog" class="dlg">
+    <h2>Pick a starting point</h2>
+    <p class="muted">Every starting point is a full design you can resize and edit. You can also paste a spec you wrote by hand on the Spec tab.</p>
+    <div id="tplList" class="tpl"></div>
+    <label class="field">Name<input id="newName" placeholder="Leave empty to use the default name"></label>
+    <div class="row end"><button class="btn" value="cancel">Cancel</button><button id="createBtn" class="btn primary" value="ok" disabled>Create design</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
