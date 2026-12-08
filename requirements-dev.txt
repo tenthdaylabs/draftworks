@@ -1,0 +1,3 @@
+# Only for running the tests. The app itself needs nothing beyond Python 3.10+ and Blender.
+pytest>=8
+ezdxf>=1.3

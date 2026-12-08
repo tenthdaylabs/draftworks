@@ -1,0 +1,6 @@
+{
+  "blender": "",
+  "ffmpeg": "ffmpeg",
+  "port": 8777,
+  "gpu": true
+}

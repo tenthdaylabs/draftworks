@@ -1,0 +1,4 @@
+# Engine tests: the Blender Python module. Needs Python 3.13 (what bpy 5.2 is built for).
+bpy==5.2.5
+pytest>=8
+ezdxf>=1.3
