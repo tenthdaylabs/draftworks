@@ -102,14 +102,14 @@ All on one Linux machine (2 CPUs, no GPU) with the Blender 5.2.5 Python module (
 - **Test suite:** 130 tests pass with `bpy` installed (Python 3.13). Without Blender, 119 pass and the 11 engine tests are skipped, on Python 3.10 and 3.13.
 - **DXF:** every drawing of every starting point is read back with ezdxf and audited with no errors. I have not opened them in AutoCAD or LibreCAD myself.
 - **Browser:** every tab looked at in Chromium at 1920 x 1080 and 1440 x 900, with no console errors.
+- **On GitHub:** since the repository went public on 8 December 2026 the workflow runs on every push. The tests that need no Blender pass on Linux and on Windows for Python 3.10, 3.11, 3.12 and 3.13, and the engine tests and a 20-variant evaluation pass on Linux with `bpy` 5.2.5.
 
 ## What has not been tested
 
-- **Windows and macOS have not been tested.** The launchers, the Blender search paths and the GPU set-up for those systems are written carefully (paths with spaces, no shell assumptions) but have never been run there. Reports welcome.
+- **The app has not been run by hand on Windows or macOS.** On Windows the rules, drawings, quantities, DXF and server tests pass on GitHub, but the launcher, finding Blender and the GPU set-up have never been run there, and nothing at all has been run on macOS. They are written carefully (paths with spaces, no shell assumptions). Reports welcome.
 - **The Blender program itself** (as opposed to the `bpy` module) has not been run with this version.
 - **GPU rendering** has not been tested; there was no GPU. The fallback to the CPU when no GPU is found has been tested. A GPU that fails part way through a render should also fall back, but I could not make that happen here.
 - **Turntable videos** (they need ffmpeg) were not part of the runs above.
-- **The GitHub Actions workflow** in `.github/workflows/tests.yml` cannot run until the repository is public.
 - **Browsers other than Chromium.**
 
 ## Limits
