@@ -1,0 +1,596 @@
+{
+ "kind": "building",
+ "name": "L-shaped house (hand-written spec)",
+ "units": "m",
+ "footprint": [
+  [
+   0,
+   0
+  ],
+  [
+   10,
+   0
+  ],
+  [
+   10,
+   5
+  ],
+  [
+   5,
+   5
+  ],
+  [
+   5,
+   9
+  ],
+  [
+   0,
+   9
+  ]
+ ],
+ "storeys": [
+  {
+   "name": "GF",
+   "elevation": 0.45,
+   "height": 3.0,
+   "slab_thickness": 0.15
+  },
+  {
+   "name": "F1",
+   "elevation": 3.45,
+   "height": 3.0,
+   "slab_thickness": 0.15
+  }
+ ],
+ "walls": [
+  {
+   "id": "GF_e1",
+   "storey": "GF",
+   "start": [
+    0,
+    0
+   ],
+   "end": [
+    10,
+    0
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "GF_e2",
+   "storey": "GF",
+   "start": [
+    10,
+    0
+   ],
+   "end": [
+    10,
+    5
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "GF_e3",
+   "storey": "GF",
+   "start": [
+    10,
+    5
+   ],
+   "end": [
+    5,
+    5
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "GF_e4",
+   "storey": "GF",
+   "start": [
+    5,
+    5
+   ],
+   "end": [
+    5,
+    9
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "GF_e5",
+   "storey": "GF",
+   "start": [
+    5,
+    9
+   ],
+   "end": [
+    0,
+    9
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "GF_e6",
+   "storey": "GF",
+   "start": [
+    0,
+    9
+   ],
+   "end": [
+    0,
+    0
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "GF_p1",
+   "storey": "GF",
+   "start": [
+    5,
+    0
+   ],
+   "end": [
+    5,
+    5
+   ],
+   "type": "int"
+  },
+  {
+   "id": "GF_p2",
+   "storey": "GF",
+   "start": [
+    0,
+    5
+   ],
+   "end": [
+    5,
+    5
+   ],
+   "type": "int"
+  },
+  {
+   "id": "F1_e1",
+   "storey": "F1",
+   "start": [
+    0,
+    0
+   ],
+   "end": [
+    10,
+    0
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "F1_e2",
+   "storey": "F1",
+   "start": [
+    10,
+    0
+   ],
+   "end": [
+    10,
+    5
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "F1_e3",
+   "storey": "F1",
+   "start": [
+    10,
+    5
+   ],
+   "end": [
+    5,
+    5
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "F1_e4",
+   "storey": "F1",
+   "start": [
+    5,
+    5
+   ],
+   "end": [
+    5,
+    9
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "F1_e5",
+   "storey": "F1",
+   "start": [
+    5,
+    9
+   ],
+   "end": [
+    0,
+    9
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "F1_e6",
+   "storey": "F1",
+   "start": [
+    0,
+    9
+   ],
+   "end": [
+    0,
+    0
+   ],
+   "type": "ext"
+  },
+  {
+   "id": "F1_p1",
+   "storey": "F1",
+   "start": [
+    5,
+    0
+   ],
+   "end": [
+    5,
+    5
+   ],
+   "type": "int"
+  },
+  {
+   "id": "F1_p2",
+   "storey": "F1",
+   "start": [
+    0,
+    5
+   ],
+   "end": [
+    5,
+    5
+   ],
+   "type": "int"
+  }
+ ],
+ "openings": [
+  {
+   "wall": "GF_e1",
+   "offset": 0.4,
+   "width": 1.0,
+   "height": 2.1,
+   "sill": 0,
+   "fill": {
+    "type": "door",
+    "main": true
+   }
+  },
+  {
+   "wall": "GF_e1",
+   "offset": 2.4,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "GF_e1",
+   "offset": 6.5,
+   "width": 1.8,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "GF_e2",
+   "offset": 1.5,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "GF_e5",
+   "offset": 1.2,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "GF_e6",
+   "offset": 1.0,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "GF_e6",
+   "offset": 5.5,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "GF_p1",
+   "offset": 3.6,
+   "width": 0.9,
+   "height": 2.1,
+   "sill": 0,
+   "fill": {
+    "type": "door"
+   }
+  },
+  {
+   "wall": "GF_p2",
+   "offset": 3.6,
+   "width": 0.9,
+   "height": 2.1,
+   "sill": 0,
+   "fill": {
+    "type": "door"
+   }
+  },
+  {
+   "wall": "F1_e1",
+   "offset": 1.5,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "F1_e1",
+   "offset": 6.5,
+   "width": 1.8,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "F1_e2",
+   "offset": 1.5,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "F1_e5",
+   "offset": 1.2,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "F1_e6",
+   "offset": 1.0,
+   "width": 1.5,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "F1_e6",
+   "offset": 5.5,
+   "width": 1.2,
+   "height": 1.2,
+   "sill": 0.9,
+   "fill": {
+    "type": "window"
+   }
+  },
+  {
+   "wall": "F1_p1",
+   "offset": 3.6,
+   "width": 0.9,
+   "height": 2.1,
+   "sill": 0,
+   "fill": {
+    "type": "door"
+   }
+  },
+  {
+   "wall": "F1_p2",
+   "offset": 3.6,
+   "width": 0.9,
+   "height": 2.1,
+   "sill": 0,
+   "fill": {
+    "type": "door"
+   }
+  }
+ ],
+ "rooms": [
+  {
+   "storey": "GF",
+   "name": "Hall",
+   "usage": "habitable",
+   "polygon": [
+    [
+     0,
+     0
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     5,
+     5
+    ],
+    [
+     0,
+     5
+    ]
+   ]
+  },
+  {
+   "storey": "GF",
+   "name": "Bedroom 1",
+   "usage": "habitable",
+   "polygon": [
+    [
+     5,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     5
+    ],
+    [
+     5,
+     5
+    ]
+   ]
+  },
+  {
+   "storey": "GF",
+   "name": "Kitchen",
+   "usage": "kitchen",
+   "polygon": [
+    [
+     0,
+     5
+    ],
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     9
+    ],
+    [
+     0,
+     9
+    ]
+   ]
+  },
+  {
+   "storey": "F1",
+   "name": "Bedroom 2",
+   "usage": "habitable",
+   "polygon": [
+    [
+     0,
+     0
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     5,
+     5
+    ],
+    [
+     0,
+     5
+    ]
+   ]
+  },
+  {
+   "storey": "F1",
+   "name": "Bedroom 3",
+   "usage": "habitable",
+   "polygon": [
+    [
+     5,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     5
+    ],
+    [
+     5,
+     5
+    ]
+   ]
+  },
+  {
+   "storey": "F1",
+   "name": "Study",
+   "usage": "habitable",
+   "polygon": [
+    [
+     0,
+     5
+    ],
+    [
+     5,
+     5
+    ],
+    [
+     5,
+     9
+    ],
+    [
+     0,
+     9
+    ]
+   ]
+  }
+ ],
+ "stairs": [
+  {
+   "storey": "GF",
+   "origin": [
+    5.7,
+    0.4
+   ],
+   "size": [
+    2.4,
+    3.6
+   ]
+  }
+ ],
+ "roof": {
+  "type": "flat",
+  "parapet_height": 1.0
+ },
+ "finish": {
+  "wall": "#E3E8EC",
+  "accent": "#3E5C76",
+  "sunshades": true
+ },
+ "acceptance": {
+  "storey_count": 2,
+  "window_count": 12,
+  "door_count": 5,
+  "ground_contact": true
+ }
+}
