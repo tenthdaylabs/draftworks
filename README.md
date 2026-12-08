@@ -30,9 +30,15 @@ By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own com
 
 You need **Python 3.10 or newer** and **Blender 5.2 LTS** ([blender.org](https://www.blender.org/download/)). Nothing else. The app finds Blender in its usual install folder; if it does not, put the full path in `config.json` under `"blender"`.
 
-**Windows.** Download or clone this repository, then double-click `start_app.bat`. Your browser opens at http://127.0.0.1:8777. Keep the black window open while you work.
+Get the files: press **Code, Download ZIP** on [github.com/tenthdaylabs/draftworks](https://github.com/tenthdaylabs/draftworks) and unzip it, or
 
-**macOS and Linux.** Download or clone this repository, then in a terminal in its folder:
+```
+git clone https://github.com/tenthdaylabs/draftworks.git
+```
+
+**Windows.** Open the folder and double-click `start_app.bat`. Your browser opens at http://127.0.0.1:8777. Keep the black window open while you work.
+
+**macOS and Linux.** In a terminal in the folder:
 
 ```
 ./start_app.sh
