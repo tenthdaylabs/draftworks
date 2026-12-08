@@ -1,6 +1,7 @@
 """Plain ASCII DXF (AutoCAD R12 format) for plans, the site plan and the bridge elevation. Pure Python.
 
-R12 is the oldest and widest-read DXF flavour: LibreCAD, AutoCAD, QCAD, BricsCAD and ezdxf all open it.
+R12 is the oldest and widest-read DXF flavour, meant for LibreCAD, AutoCAD, QCAD and BricsCAD.
+So far these files have only been read back and audited with ezdxf.
 Drawing units are metres. Layer colours avoid red (1) and yellow (2).
 """
 import math

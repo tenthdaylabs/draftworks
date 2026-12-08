@@ -1,4 +1,4 @@
-<p align="center"><img src="web/brand/logo.svg" alt="Tenth Day Labs" height="48"></p>
+<p align="center"><img src="web/brand/logo-mark.svg" alt="Tenth Day Labs" height="56"></p>
 
 # Draftworks
 
@@ -70,7 +70,7 @@ More renders: [house](docs/img/house_g1-hero.jpg), [its front view](docs/img/hou
 | Design | Size fields and a live drawing. Metres or feet and inches. For buildings, an optional plot with setbacks, road side and your own coverage and FSI limits. Changes save as you make them. |
 | 3D model | Orbit view of the built model. GLB download. |
 | Renders | Hero, rear or deck, front or side, and top views. Optional turntable video. Blender file download. |
-| Drawings | Floor plan per storey with clear room sizes, site plan, or bridge side elevation. Every sheet has a title block. Download as SVG or DXF (opens in LibreCAD and AutoCAD). |
+| Drawings | Floor plan per storey with clear room sizes, site plan, or bridge side elevation. Every sheet has a title block. Download as SVG, or as DXF for CAD programs. |
 | Quantities | Built-up and carpet areas, wall lengths, brickwork, plaster, slab concrete, flooring, parapet, a door and window schedule; for bridges deck, girders, piers, pylons, cables and truss members. CSV download. Type your own unit rates for a rough cost; none are built in. |
 | Checks | Rule errors and guidelines before a build, and the built model measured against the spec after it. |
 | Spec | The whole design as JSON. Edit it, or paste a spec written by hand or by any assistant: the rule check runs beside it and decides whether it is used. |

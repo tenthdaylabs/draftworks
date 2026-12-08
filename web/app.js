@@ -327,7 +327,7 @@ function paneDrawings(p) {
   if (hasErr()) { dx.removeAttribute("href"); dx.title = "Fix the errors first"; dx.style.opacity = .5; }
   const vb = viewButtons(() => { drawSheet(); dl.href = drawingUrl(); dl.download = svgName(); if (!hasErr()) dx.href = dxfUrl(); });
   p.append(h("div", { class: "row", style: "margin-bottom:10px" }, unitSwitch(() => render()), dl, dx,
-    h("span", { class: "small muted" }, "Drawn from the spec, so it is always current. DXF opens in LibreCAD or AutoCAD, in metres.")), vb, sheet());
+    h("span", { class: "small muted" }, "Drawn from the spec, so it is always current. DXF is the R12 format that CAD programs read, in metres.")), vb, sheet());
   drawSheet();
 }
 
