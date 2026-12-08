@@ -66,7 +66,18 @@ def build(found, spec, workdir, outputs="glb"):
             rep = json.load(f)
     except (OSError, ValueError):
         rep = {"ok": False, "error": "no report (exit %s): %s" % (r.returncode, r.stdout[-400:])}
+    note_volumes(rep)
     return rep, wall, out
+
+
+VOLUME_DIFFS = []
+
+
+def note_volumes(rep):
+    """Keep the gap between mesh volume and Python quantity for every volume check."""
+    for c in rep.get("checks", []):
+        if "volume" in c["name"].lower() and isinstance(c["want"], (int, float)) and isinstance(c["got"], (int, float)):
+            VOLUME_DIFFS.append((abs(c["got"] - c["want"]), abs(c["got"] - c["want"]) / c["want"] if c["want"] else 0.0))
 
 
 def summary(times):
@@ -161,6 +172,8 @@ def main():
                     if view in ("hero", "top") or (t["id"] == "house_g1"):
                         shutil.copy(os.path.join(out, still), os.path.join(a.images, "%s-%s.png" % (t["id"], view)))
 
+    res["volume_checks"] = {"count": len(VOLUME_DIFFS), "max_abs_m3": round(max((d[0] for d in VOLUME_DIFFS), default=0), 4),
+                            "max_rel": round(max((d[1] for d in VOLUME_DIFFS), default=0), 6)}
     res["finished"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
     os.makedirs(a.out, exist_ok=True)
     base = os.path.join(a.out, "%s-evaluation" % res["date"])
@@ -205,6 +218,11 @@ def markdown(r):
         "| Input | Stopped | Error codes |", "|---|---|---|"]
     for x in b:
         L.append("| %s | %s | %s |" % (x["name"], "yes" if x["stopped_by_rules"] and x["engine_refused"] else "NO", ", ".join(x["codes"])))
+    v = r.get("volume_checks") or {}
+    if v.get("count"):
+        L += ["", "## Volume cross-check", "",
+              "%d volume checks (mesh volume in Blender against the Python quantity). Largest gap %.4f cubic metres, %.4f percent. The check allows 1 percent." % (
+                  v["count"], v["max_abs_m3"], 100 * v["max_rel"])]
     if r["renders"]:
         L += ["", "## Full builds with renders", "", "Draft quality: 960 x 540, 24 samples, four stills plus GLB.", "",
               "| Starting point | Result | Seconds | Device | Note |", "|---|---|---|---|---|"]
