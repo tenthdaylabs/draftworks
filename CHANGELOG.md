@@ -1,0 +1,35 @@
+# Changelog
+
+## 0.2.0, 8 December 2026
+
+First public version, released by Tenth Day Labs under the MIT licence.
+
+Added
+- Quantities tab: built-up and carpet areas, wall lengths, brickwork, plaster, slab concrete, flooring, parapet, door and window schedule; for bridges deck, girders, piers, pylons, cables and truss members. CSV download. Optional unit rates for a rough cost line (no prices built in). The same numbers go into `report.json`.
+- Every build measures the mesh volume of walls and slabs (buildings) or the deck (bridges) and compares it with the Python quantities, within 1 percent.
+- Plot and setbacks: plot size, four setbacks, road side, optional coverage and FSI limits. Site plan drawing. New starting point "House on a 30 by 40 ft plot".
+- DXF export (R12 ASCII) of every plan, the site plan and the bridge elevation, on named layers. Download buttons, and written into every build folder.
+- Metres or feet and inches on the Design, Drawings and Quantities tabs. The spec stays in metres.
+- "Paste a spec" on the Spec tab, with the rule check beside it. `docs/WRITING-A-SPEC.md`, with a prompt for any assistant.
+- Command line: `draftworks.py templates | new | validate | quantities | draw | build | blender | serve`.
+- `start_app.sh` for macOS and Linux. Blender is found on Windows, macOS and Linux, or through the `bpy` module.
+- GPU set-up or render failure falls back to the CPU and says so.
+- pytest suite, engine tests, a GitHub Actions workflow, and `scripts/evaluate.py`.
+- Tenth Day Labs branding and palette.
+
+Changed
+- Rule numbers checked against NBC 2005 Part 3 and IRC:5-2015, with sources in `docs/RULES.md`. Parapet range is now 1.0 to 1.2 m (was 1.0 to 1.5 m). Stair flight width now warns under 1.0 m, and the message matches (was 0.9 m with a message quoting 1.0 and 1.25 m). Room areas and widths are measured inside the walls (were centre lines). New guidelines: kitchen and bathroom width, window area, bridge footpath width.
+- The validator checks the structure of a spec first, so a malformed or pasted spec gets a clear error instead of a crash.
+- Every drawing carries a title block with "Draftworks, Tenth Day Labs".
+- Slabs are built as a grid of cells, so L, T and U footprints get stair holes. Parapets follow the real footprint (they followed its bounding box). Gable roofs have two real end walls (was one solid block). Plinth follows the footprint.
+- The house layout adapts to narrow and wide plots (stair bay, bath and kitchen widths). Bedroom 1 on the ground floor now has a door from the living room (it was reached only through the bathroom).
+- Default colours have no red or yellow.
+
+Fixed
+- The 3D model tab framed bridges on the river and approach roads, so the bridge showed as a sliver. It now frames the structure only.
+- Side elevation renders of bridges showed a pale band behind the bridge (the river plane seen at a slight tilt). Side views now look exactly level and hide the very large ground planes.
+- On L-shaped footprints, windows, sills and sunshades could face inwards.
+
+## 0.1.0
+
+Private first version. Not released.
