@@ -19,6 +19,12 @@ By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own com
 </tr>
 </table>
 
+## Demo
+
+[![Draftworks, end to end: the full walkthrough on YouTube](docs/img/demo-cover.jpg)](https://youtu.be/7Txg27BzSYo)
+
+The full walkthrough is on YouTube (4 min 51 s): https://youtu.be/7Txg27BzSYo . There is also a [one minute version](https://youtube.com/shorts/x88Lej3lpbY).
+
 ## Who it is for
 
 - **Small builders, contractors and site engineers** who want a quick concept model, a dimensioned plan, a rule check and rough quantities to show a client before paying for full drawings. Plot size, setbacks, coverage and FSI are on the Design tab, and the units can be feet and inches.
@@ -109,7 +115,7 @@ All on one Linux machine (2 CPUs, no GPU) with the Blender 5.2.5 Python module (
 - **The app has not been run by hand on Windows or macOS.** On Windows the rules, drawings, quantities, DXF and server tests pass on GitHub, but the launcher, finding Blender and the GPU set-up have never been run there, and nothing at all has been run on macOS. They are written carefully (paths with spaces, no shell assumptions). Reports welcome.
 - **The Blender program itself** (as opposed to the `bpy` module) has not been run with this version.
 - **GPU rendering** has not been tested; there was no GPU. The fallback to the CPU when no GPU is found has been tested. A GPU that fails part way through a render should also fall back, but I could not make that happen here.
-- **Turntable videos** (they need ffmpeg) were not part of the runs above.
+- **Turntable videos** (they need ffmpeg) are not part of the automated runs. One was made through the app on Linux for the demo video, and it worked.
 - **Browsers other than Chromium.**
 
 ## Limits
