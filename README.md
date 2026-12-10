@@ -1,10 +1,12 @@
 <p align="center"><img src="web/brand/logo-mark.svg" alt="Tenth Day Labs" height="56"></p>
 
-# Draftworks
+# SheetZero
 
-**Concept 3D design of buildings and bridges, from a checked spec.** Type a few sizes in the browser. Draftworks checks them against building and road rules, draws dimensioned plans, works out rough quantities, then has Blender build the 3D model and renders. It measures the built model against what you asked for.
+**Concept 3D design of buildings and bridges, from a checked spec.** Type a few sizes in the browser. SheetZero checks them against building and road rules, draws dimensioned plans, works out rough quantities, then has Blender build the 3D model and renders. It measures the built model against what you asked for.
 
 By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own computer, with no account and no internet.
+
+SheetZero was called Draftworks until 10 December 2026. The name changed and nothing else did.
 
 > These are **concept models**, for explaining an idea and comparing options. They are not construction drawings, not a structural design and not a sanctioned plan. A real building or bridge needs an architect and a structural engineer, and your city's rules decide what you may build.
 
@@ -21,9 +23,11 @@ By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own com
 
 ## Demo
 
-[![Draftworks, end to end: the full walkthrough on YouTube](docs/img/demo-cover.jpg)](https://youtu.be/7Txg27BzSYo)
+[![The full walkthrough on YouTube, recorded under the old name Draftworks](docs/img/demo-cover.jpg)](https://youtu.be/7Txg27BzSYo)
 
 The full walkthrough is on YouTube (4 min 51 s): https://youtu.be/7Txg27BzSYo . There is also a [one minute version](https://youtube.com/shorts/x88Lej3lpbY).
+
+Both videos were recorded under the old name, Draftworks. The app in them is this one.
 
 ## Who it is for
 
@@ -36,10 +40,10 @@ The full walkthrough is on YouTube (4 min 51 s): https://youtu.be/7Txg27BzSYo . 
 
 You need **Python 3.10 or newer** and **Blender 5.2 LTS** ([blender.org](https://www.blender.org/download/)). Nothing else. The app finds Blender in its usual install folder; if it does not, put the full path in `config.json` under `"blender"`.
 
-Get the files: press **Code, Download ZIP** on [github.com/tenthdaylabs/draftworks](https://github.com/tenthdaylabs/draftworks) and unzip it, or
+Get the files: press **Code, Download ZIP** on [github.com/tenthdaylabs/sheetzero](https://github.com/tenthdaylabs/sheetzero) and unzip it, or
 
 ```
-git clone https://github.com/tenthdaylabs/draftworks.git
+git clone https://github.com/tenthdaylabs/sheetzero.git
 ```
 
 **Windows.** Open the folder and double-click `start_app.bat`. Your browser opens at http://127.0.0.1:8777. Keep the black window open while you work.
@@ -87,13 +91,13 @@ More renders: [house](docs/img/house_g1-hero.jpg), [its front view](docs/img/hou
 For people who do not want the browser. It finds Blender the same way the app does.
 
 ```
-python draftworks.py templates                      # list the starting points
-python draftworks.py new house_30x40 house.json     # write one as a spec file
-python draftworks.py validate house.json            # rule check; exit code 1 on errors
-python draftworks.py quantities house.json --csv    # concept quantities
-python draftworks.py draw house.json out/ --units ft    # SVG and DXF drawings, quantities.csv
-python draftworks.py build house.json out/ --outputs stills,glb   # build in Blender
-python draftworks.py blender                        # which Blender will be used
+python sheetzero.py templates                      # list the starting points
+python sheetzero.py new house_30x40 house.json     # write one as a spec file
+python sheetzero.py validate house.json            # rule check; exit code 1 on errors
+python sheetzero.py quantities house.json --csv    # concept quantities
+python sheetzero.py draw house.json out/ --units ft    # SVG and DXF drawings, quantities.csv
+python sheetzero.py build house.json out/ --outputs stills,glb   # build in Blender
+python sheetzero.py blender                        # which Blender will be used
 ```
 
 ## What has been tested, with numbers

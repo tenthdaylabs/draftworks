@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0, 10 December 2026
+
+The project has a new name: SheetZero. It was called Draftworks until this release. Nothing else about how it works has changed.
+
+Changed
+- The command is now `sheetzero.py` (was `draftworks.py`).
+- The repository is now `github.com/tenthdaylabs/sheetzero`. Old links are forwarded by GitHub.
+- The environment variables are now `SHEETZERO_BLENDER`, `SHEETZERO_PROJECTS` and `SHEETZERO_PORT`.
+- The title block on every drawing now reads "SheetZero, Tenth Day Labs".
+- Entries below this one keep the old name, because that is what those versions were called.
+
 ## 0.2.0, 8 December 2026
 
 First public version, released by Tenth Day Labs under the MIT licence.

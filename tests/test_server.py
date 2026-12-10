@@ -37,9 +37,9 @@ def call(base, path, method="GET", body=None, raw=False):
 
 def test_state_and_index(base):
     code, st = call(base, "/api/state")
-    assert code == 200 and st["version"] == "0.2.0" and len(st["templates"]) == 7
+    assert code == 200 and st["version"] == "0.3.0" and len(st["templates"]) == 7
     code, html = call(base, "/")
-    assert code == 200 and "Draftworks" in html and "Tenth Day Labs" in html
+    assert code == 200 and "SheetZero" in html and "Tenth Day Labs" in html
 
 
 def test_project_lifecycle(base):

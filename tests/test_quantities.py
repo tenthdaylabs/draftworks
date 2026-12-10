@@ -132,7 +132,7 @@ def test_csv():
     s = generate.generate("building", generate.TEMPLATES[2]["params"])
     text = quantities.to_csv(quantities.quantities(s, {"plaster": 10}))
     rows = list(csv.reader(io.StringIO(text)))
-    assert rows[0] == ["Draftworks, Tenth Day Labs"]
+    assert rows[0] == ["SheetZero, Tenth Day Labs"]
     assert "not a bill of quantities" in rows[1][0].lower()
     assert any(r and r[0] == "Plot" for r in rows)
     assert any(r and r[0] == "Cost" for r in rows)

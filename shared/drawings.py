@@ -1,6 +1,6 @@
 """2D drawings straight from the spec, as SVG. Pure Python, so the app can show them instantly.
 
-Every sheet carries a title block: design name, drawing, date, status and "Draftworks, Tenth Day Labs".
+Every sheet carries a title block: design name, drawing, date, status and "SheetZero, Tenth Day Labs".
 """
 import math
 import time
@@ -16,7 +16,7 @@ FILLS = {"wet": "#E4EEF3", "kitchen": "#E8F3EE", "circulation": "#EEF1F4"}
 FONT = "font-family=\"Bahnschrift, 'DIN Alternate', 'Segoe UI', Arial, sans-serif\""
 TB_W, TB_H = 392, 92
 HALO = 'stroke="#FBFCFD" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round"'
-BRAND = "Draftworks, Tenth Day Labs"
+BRAND = "SheetZero, Tenth Day Labs"
 
 
 def escape(t):

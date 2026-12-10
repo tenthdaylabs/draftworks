@@ -1,4 +1,4 @@
-// Draftworks UI. Plain ES modules, no build step, no network calls beyond the local server.
+// SheetZero UI. Plain ES modules, no build step, no network calls beyond the local server.
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -77,7 +77,7 @@ function renderEngine() {
   const b = S.state.blender, e = $("#engine");
   e.className = "engine" + (b.ok ? "" : " bad");
   e.replaceChildren(h("b", {}, b.ok ? "Blender ready" : "Blender not found"), h("div", {}, b.label),
-    ...(b.notes || []).map(n => h("div", {}, n)), h("div", { class: "ver" }, `Draftworks ${S.state.version}. Concept models, not for construction.`));
+    ...(b.notes || []).map(n => h("div", {}, n)), h("div", { class: "ver" }, `SheetZero ${S.state.version}. Concept models, not for construction.`));
 }
 
 // ---------------------------------------------------------------- new design

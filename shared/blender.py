@@ -1,6 +1,6 @@
 """Find Blender on Windows, macOS and Linux. Pure Python; it never imports bpy.
 
-Order: DRAFTWORKS_BLENDER environment variable, "blender" in config.json, the usual install folders,
+Order: SHEETZERO_BLENDER environment variable, "blender" in config.json, the usual install folders,
 the PATH, and last the bpy Python module in the Python that runs this code.
 """
 import glob
@@ -13,7 +13,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD_PY = os.path.join(ROOT, "engine", "build.py")
 NOT_FOUND = ("Blender was not found. Install Blender 5.2 LTS from blender.org, or put the full path to the "
-             "Blender program in config.json under \"blender\", or set DRAFTWORKS_BLENDER.")
+             "Blender program in config.json under \"blender\", or set SHEETZERO_BLENDER.")
 
 
 def _version_key(path):
@@ -53,9 +53,9 @@ def find(cfg=None, python=None):
     cfg = cfg or {}
     notes = []
     tried = []
-    env = os.environ.get("DRAFTWORKS_BLENDER", "").strip().strip('"')
+    env = os.environ.get("SHEETZERO_BLENDER", "").strip().strip('"')
     if env:
-        tried.append(("DRAFTWORKS_BLENDER", env))
+        tried.append(("SHEETZERO_BLENDER", env))
     conf = str(cfg.get("blender") or "").strip().strip('"')
     if conf:
         tried.append(("config.json", os.path.expanduser(conf)))
@@ -67,7 +67,7 @@ def find(cfg=None, python=None):
     for how, path in tried:
         if os.path.isfile(path):
             return {"ok": True, "cmd": [path, "-b", "--factory-startup", "-P"], "label": path, "how": how, "notes": notes}
-        if how in ("config.json", "DRAFTWORKS_BLENDER"):
+        if how in ("config.json", "SHEETZERO_BLENDER"):
             notes.append("%s points at %s, which does not exist." % (how, path))
     py = python or sys.executable
     try:

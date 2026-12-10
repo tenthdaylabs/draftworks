@@ -1,4 +1,4 @@
-"""Run Draftworks through the real engine and write a dated report.
+"""Run SheetZero through the real engine and write a dated report.
 
     python scripts/evaluate.py                 # starting points, random variants, bad inputs (no renders, fast)
     python scripts/evaluate.py --renders       # also one full build with renders per starting point
@@ -190,7 +190,7 @@ def main():
 
 def markdown(r):
     m = r["machine"]
-    L = ["# Draftworks evaluation, %s" % r["date"], "",
+    L = ["# SheetZero evaluation, %s" % r["date"], "",
          "Run with `python scripts/evaluate.py%s`. Seed %d." % (" --renders" if r["renders"] else "", r["seed"]), "",
          "Machine: %s, Python %s, %s CPUs. Blender %s, run as the %s." % (
              m["platform"], m["python"], m["cpus"], m["blender"], "bpy Python module" if m["how"] == "bpy module" else "Blender program"), "",

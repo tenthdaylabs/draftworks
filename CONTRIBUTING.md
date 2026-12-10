@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking. Draftworks is small on purpose, and I would like to keep it that way. Issues and pull requests are welcome.
+Thanks for looking. SheetZero is small on purpose, and I would like to keep it that way. Issues and pull requests are welcome.
 
 ## Set up
 

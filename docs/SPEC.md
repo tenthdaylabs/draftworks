@@ -46,7 +46,7 @@ Every design is one JSON file, `projects/<id>/spec.json`. The browser form, the 
 }
 ```
 
-This is cut down to fit, so it gives one guideline warning (window area: most windows were left out). Run `python draftworks.py new house_g1 house.json` for the full spec of a starting point, or look at [`examples/l-shaped-house.json`](../examples/l-shaped-house.json), which was written by hand.
+This is cut down to fit, so it gives one guideline warning (window area: most windows were left out). Run `python sheetzero.py new house_g1 house.json` for the full spec of a starting point, or look at [`examples/l-shaped-house.json`](../examples/l-shaped-house.json), which was written by hand.
 
 ### Top level
 

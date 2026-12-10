@@ -22,7 +22,7 @@ def test_every_view_is_valid_svg_with_title_block(name, spec, units):
     for v in drawings.views(spec):
         svg = drawings.drawing(spec, v, units)
         ET.fromstring(svg)                                   # well-formed XML
-        assert "Draftworks, Tenth Day Labs" in svg
+        assert "SheetZero, Tenth Day Labs" in svg
         assert "Concept, not for construction" in svg
         assert ("feet" if units == "ft" else "metres") in svg
 

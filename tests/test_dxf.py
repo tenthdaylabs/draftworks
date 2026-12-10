@@ -19,7 +19,7 @@ def test_dxf_reads_back(name, spec):
         msp = doc.modelspace()
         assert len(msp) > 10
         texts = " ".join(e.dxf.text for e in msp if e.dxftype() == "TEXT")
-        assert "Draftworks, Tenth Day Labs" in texts
+        assert "SheetZero, Tenth Day Labs" in texts
         for layer in doc.layers:
             assert layer.color not in (1, 2), "no red or yellow layers"
 

@@ -30,7 +30,7 @@ engine/              runs inside Blender 5.2:
   bridge.py            deck, girders, truss, pylons and cables, piers, abutments
   core.py              mesh helpers, materials, lights, camera, render, GPU set-up and fallback
   checks.py            acceptance checks on the built scene
-draftworks.py        command line
+sheetzero.py        command line
 scripts/evaluate.py  builds many designs through the real engine and writes a dated report
 tests/               pytest. Engine tests run only where bpy can be imported.
 ```
@@ -61,7 +61,7 @@ Draft quality is 960 x 540 at 24 samples; standard 1600 x 900 at 64; final 1920 
 
 ## Finding Blender
 
-In this order: the `DRAFTWORKS_BLENDER` environment variable, `"blender"` in `config.json`, the usual install folders (`Program Files\Blender Foundation\*` on Windows, `/Applications/Blender.app` on macOS, `/opt`, `/snap/bin`, `/usr/bin` and Flatpak on Linux), the PATH, and last the `bpy` module in the Python that runs the app. `python draftworks.py blender` shows what was found.
+In this order: the `SHEETZERO_BLENDER` environment variable, `"blender"` in `config.json`, the usual install folders (`Program Files\Blender Foundation\*` on Windows, `/Applications/Blender.app` on macOS, `/opt`, `/snap/bin`, `/usr/bin` and Flatpak on Linux), the PATH, and last the `bpy` module in the Python that runs the app. `python sheetzero.py blender` shows what was found.
 
 ## The build folder
 

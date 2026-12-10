@@ -87,7 +87,7 @@ class Dxf:
 
     def title(self, name, view, h):
         x, y = self.hi[0] + h * 4, self.lo[1]
-        for i, s in enumerate(["Draftworks, Tenth Day Labs", name, view, "Concept, not for construction",
+        for i, s in enumerate(["SheetZero, Tenth Day Labs", name, view, "Concept, not for construction",
                                "Units: metres. %s" % time.strftime("%d %b %Y")][::-1]):
             self.text("TITLE", (x, y + i * h * 1.8), h * (1.3 if i == 4 else 1.0), s)
 

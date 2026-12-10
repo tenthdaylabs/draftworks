@@ -6,7 +6,7 @@ Whichever way you write it, **the app's own rule check decides whether it is acc
 
 ## Three ways in
 
-1. **Start from a starting point.** `python draftworks.py new house_g1 my-house.json` writes a full spec. Edit it in any text editor, then check it with `python draftworks.py validate my-house.json`.
+1. **Start from a starting point.** `python sheetzero.py new house_g1 my-house.json` writes a full spec. Edit it in any text editor, then check it with `python sheetzero.py validate my-house.json`.
 2. **Edit in the app.** Open a design, go to the Spec tab, press "Edit this spec", change the JSON and press Save spec. The rule check on the right updates as you type.
 3. **Paste one.** On the Spec tab press "Paste a spec" and paste the JSON. The rule check runs as you paste. When there are no errors you can "Replace this design" or "Save as a new design". Code fences (three backticks) around the JSON are fine; the app strips them.
 
@@ -19,7 +19,7 @@ Whichever way you write it, **the app's own rule check decides whether it is acc
 - Every storey needs its own walls. Copy the ground floor walls and change the storey name and the ids.
 - Give every wall a unique id. A pattern like `GF_e1`, `F1_e1` keeps them apart.
 - Put the stair on the lower storey of the two it joins. The slab above gets a hole the size of the stair box.
-- Check often. `python draftworks.py validate` prints every error with the wall or room it is about.
+- Check often. `python sheetzero.py validate` prints every error with the wall or room it is about.
 
 [`examples/l-shaped-house.json`](../examples/l-shaped-house.json) is a two-storey L-shaped house written this way. It passes every rule and builds.
 
@@ -28,7 +28,7 @@ Whichever way you write it, **the app's own rule check decides whether it is acc
 The app does not call any model or online service. If you use a chat assistant, copy the prompt below, fill in the last part, and paste the answer into "Paste a spec". The assistant can get things wrong. The rule check, not the assistant, decides whether the spec is used, and you should still look at the plan before you trust it.
 
 ```text
-Write a design spec for Draftworks, a concept 3D design tool. Reply with one JSON object only, no explanation.
+Write a design spec for SheetZero, a concept 3D design tool. Reply with one JSON object only, no explanation.
 
 Format rules:
 - Units are metres. Z is up. The building front is the y = 0 side. All coordinates are [x, y].

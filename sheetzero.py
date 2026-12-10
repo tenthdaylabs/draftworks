@@ -1,13 +1,13 @@
-"""Draftworks from the command line, for people who do not want the browser.
+"""SheetZero from the command line, for people who do not want the browser.
 
-    python draftworks.py templates
-    python draftworks.py new house_g1 my-house.json
-    python draftworks.py validate my-house.json
-    python draftworks.py quantities my-house.json [--csv]
-    python draftworks.py draw my-house.json out/ [--units ft]
-    python draftworks.py build my-house.json out/ [--quality draft] [--outputs stills,glb]
-    python draftworks.py blender
-    python draftworks.py serve [--no-browser]
+    python sheetzero.py templates
+    python sheetzero.py new house_g1 my-house.json
+    python sheetzero.py validate my-house.json
+    python sheetzero.py quantities my-house.json [--csv]
+    python sheetzero.py draw my-house.json out/ [--units ft]
+    python sheetzero.py build my-house.json out/ [--quality draft] [--outputs stills,glb]
+    python sheetzero.py blender
+    python sheetzero.py serve [--no-browser]
 
 Exit codes: 0 ok, 1 the spec has errors or a check failed, 2 bad usage or Blender missing.
 """
@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 from shared import blender, generate, quantities, rules  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def load(path):
@@ -57,7 +57,7 @@ def cmd_templates(a):
 def cmd_new(a):
     t = next((t for t in generate.TEMPLATES if t["id"] == a.template), None)
     if not t:
-        sys.exit("No starting point called %s. Run: python draftworks.py templates" % a.template)
+        sys.exit("No starting point called %s. Run: python sheetzero.py templates" % a.template)
     spec = generate.generate(t["kind"], t["params"], a.name or t["title"])
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(spec, f, indent=1)
@@ -173,7 +173,7 @@ def cmd_serve(a):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="draftworks", description="Draftworks %s by Tenth Day Labs. Concept models, not construction documents." % VERSION)
+    ap = argparse.ArgumentParser(prog="sheetzero", description="SheetZero %s by Tenth Day Labs. Concept models, not construction documents." % VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("templates", help="list the starting points").set_defaults(f=cmd_templates)
     p = sub.add_parser("new", help="write a starting point as a spec file")

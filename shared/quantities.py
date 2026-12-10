@@ -309,7 +309,7 @@ def _bridge(s):
 def to_csv(q, units="m"):
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
-    w.writerow(["Draftworks, Tenth Day Labs"])
+    w.writerow(["SheetZero, Tenth Day Labs"])
     w.writerow([q["note"]])
     w.writerow([])
     w.writerow(["Group", "Item", "Quantity", "Unit", "Rate", "Amount"])

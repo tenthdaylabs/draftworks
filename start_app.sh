@@ -1,5 +1,5 @@
 #!/bin/sh
-# Draftworks launcher for macOS and Linux. Keep this terminal open while you use the app.
+# SheetZero launcher for macOS and Linux. Keep this terminal open while you use the app.
 cd "$(dirname "$0")" || exit 1
 PY=""
 for c in python3 python; do
@@ -8,7 +8,7 @@ for c in python3 python; do
   fi
 done
 if [ -z "$PY" ]; then
-  echo "Draftworks needs Python 3.10 or newer. Install it from https://www.python.org/downloads/ or your package manager."
+  echo "SheetZero needs Python 3.10 or newer. Install it from https://www.python.org/downloads/ or your package manager."
   exit 1
 fi
 exec "$PY" "server/server.py" "$@"

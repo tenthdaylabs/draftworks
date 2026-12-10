@@ -1,4 +1,4 @@
-"""Draftworks local server. Standard library only.
+"""SheetZero local server. Standard library only.
 
 Run:  python server/server.py            (opens the browser)
       python server/server.py --no-browser
@@ -23,9 +23,9 @@ sys.path.insert(0, ROOT)
 from shared import blender, drawings, dxf, generate, quantities, rules  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 WEB = os.path.join(ROOT, "web")
-PROJECTS = os.path.abspath(os.environ.get("DRAFTWORKS_PROJECTS") or os.path.join(ROOT, "projects"))
+PROJECTS = os.path.abspath(os.environ.get("SHEETZERO_PROJECTS") or os.path.join(ROOT, "projects"))
 ARCHIVE = os.path.join(PROJECTS, "_archive")
 LOCK = threading.RLock()
 MAX_BODY = 5 * 1024 * 1024
@@ -268,7 +268,7 @@ def rates_of(pid):
 
 
 class H(BaseHTTPRequestHandler):
-    server_version = "Draftworks/" + VERSION
+    server_version = "SheetZero/" + VERSION
 
     def log_message(self, *a):
         pass
@@ -452,15 +452,15 @@ def make_server(port=0):
 
 
 def main():
-    port = int(os.environ.get("DRAFTWORKS_PORT") or CFG.get("port", 8777))
+    port = int(os.environ.get("SHEETZERO_PORT") or CFG.get("port", 8777))
     try:
         srv = make_server(port)
     except OSError as e:
-        print("Could not start on port %d (%s). Is Draftworks already running? Set DRAFTWORKS_PORT to use another port." % (port, e))
+        print("Could not start on port %d (%s). Is SheetZero already running? Set SHEETZERO_PORT to use another port." % (port, e))
         sys.exit(1)
     found = find_blender()
     ensure_worker()
-    print("Draftworks %s is running at http://127.0.0.1:%d" % (VERSION, port))
+    print("SheetZero %s is running at http://127.0.0.1:%d" % (VERSION, port))
     print("Blender: %s" % found["label"])
     for n in found["notes"]:
         print("Note: " + n)
