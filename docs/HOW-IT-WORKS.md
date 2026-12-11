@@ -21,6 +21,8 @@ shared/              pure Python, no Blender:
   drawings.py          SVG plans, site plan, bridge elevation, title block
   dxf.py               the same drawings as ASCII DXF (R12)
   quantities.py        concept quantities, door and window schedule, rough cost, CSV
+  solids.py            the building as plain boxes and prisms, the same geometry the engine builds
+  edits.py             typed edit operations, the edit log, undo and redo (see docs/EDITS.md)
   units.py             metres and feet-and-inches
   blender.py           finds Blender on Windows, macOS and Linux
   outputs.py           writes drawings and quantities into a folder

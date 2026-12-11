@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Added
+- `shared/edits.py`: typed edit operations on a building spec (move a wall, add, move, resize or remove an opening, set a storey height, set an interior wall's thickness). Each edit is refused with a plain reason, or applied with the rule findings it brings. The operations are described as data by `edits.schema()`. See `docs/EDITS.md`.
+- An edit log with undo and redo, kept as `edits.json` in the project folder. Undo gives back the earlier spec exactly.
+- `shared/solids.py`: the building as boxes and prisms, worked out in Python from the spec, with volumes by kind. It follows the engine's geometry. Wall and slab volumes agree with the quantities within 1 percent on every starting point, 48 random designs and after every kind of edit.
+- Server paths: `GET /api/projects/<id>/solids`, `GET /api/edits/schema`, `POST /api/projects/<id>/edit`, `/undo`, `/redo`, `GET /api/projects/<id>/edits`.
+- Openings can carry an `id`. Older specs get `<wall id>.o<n>` and load as before. The rules give an error when two openings share an id.
+
+Changed
+- Saving a spec with PUT adds a "Spec replaced" entry to the edit log when the spec changed, so undo can step back over it.
+
+Not covered yet
+- Bridges cannot be edited this way, and have no Python solids.
+
 ## 0.3.0, 10 December 2026
 
 The project has a new name: SheetZero. It was called Draftworks until this release. Nothing else about how it works has changed.
