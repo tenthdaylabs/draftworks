@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from shared import blender, drawings, dxf, generate, quantities, rules  # noqa: E402
+from shared import blender, drawings, dxf, edits, generate, quantities, rules, solids  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
 VERSION = "0.3.0"
@@ -125,6 +125,23 @@ def save_spec(pid, spec, name=None):
     meta["kind"] = spec.get("kind")
     write_json(os.path.join(d, "spec.json"), spec)
     write_json(os.path.join(d, "meta.json"), meta)
+
+
+def log_path(pid):
+    return os.path.join(pdir(pid), "edits.json")
+
+
+def read_log(pid):
+    log = read_json(log_path(pid))
+    return log if edits.valid_log(log) else edits.new_log()
+
+
+def model_of(spec):
+    """Solids and volumes by kind for a building. None for a bridge (the Python model covers buildings only)."""
+    if spec.get("kind") != "building":
+        return None
+    sl = solids.solids(spec)
+    return {"solids": sl, "volumes": solids.volumes(sl), "bounds": solids.bounds(sl)}
 
 
 def create_project(spec, name):
@@ -346,6 +363,8 @@ class H(BaseHTTPRequestHandler):
                         if j.get("proc"):
                             j["proc"].terminate()
                 return self.send(200, job_view(j, True))
+            if parts == ["api", "edits", "schema"] and method == "GET":
+                return self.send(200, edits.schema())
             if parts[:2] == ["api", "projects"]:
                 return self.projects(method, parts, q, units)
             self.send(404, {"error": "Not found"})
@@ -387,7 +406,13 @@ class H(BaseHTTPRequestHandler):
                 raise ValueError("The spec needs a kind: building or bridge.")
             if b.get("params") is not None:
                 spec = generate.generate(spec["kind"], b["params"], spec.get("name"))
-            save_spec(pid, spec, (b.get("name") or "").strip()[:80] or None)
+            with LOCK:
+                old = read_json(os.path.join(d, "spec.json"), {})
+                log = edits.sync(read_log(pid), old)
+                save_spec(pid, spec, (b.get("name") or "").strip()[:80] or None)
+                new = read_json(os.path.join(d, "spec.json"), {})
+                if edits.stable_dump(new) != edits.stable_dump(old):
+                    write_json(log_path(pid), edits.record(log, old, new, "replace", "Spec replaced"))
             return self.send(200, project_detail(pid))
         spec = read_json(os.path.join(d, "spec.json"), {})
         name = spec.get("name") or pid
@@ -406,6 +431,18 @@ class H(BaseHTTPRequestHandler):
             if not structure_ok(rules.validate(spec)):
                 raise ValueError("Fix the errors in the design to see quantities.")
             return self.send(200, quantities.to_csv(quantities.quantities(spec, rates_of(pid))), "text/csv", filename="%s quantities.csv" % name)
+        if tail == "solids" and method == "GET":
+            if not structure_ok(rules.validate(spec)):
+                raise ValueError("Fix the errors in the design to see the 3D model.")
+            if spec.get("kind") != "building":
+                raise ValueError("The 3D model in Python covers buildings only. Bridges are built by the engine.")
+            return self.send(200, model_of(spec))
+        if tail == "edits" and method == "GET" and len(parts) == 4:
+            return self.send(200, edits.log_view(read_log(pid)))
+        if tail == "edits" and method == "GET" and parts[4:] == ["schema"]:
+            return self.send(200, edits.schema())
+        if tail in ("edit", "undo", "redo") and method == "POST":
+            return self.edit(pid, d, tail)
         if tail == "rates" and method == "PUT":
             b = self.body().get("rates") or {}
             clean = {}
@@ -435,6 +472,33 @@ class H(BaseHTTPRequestHandler):
             shutil.move(d, dest)
             return self.send(200, {"ok": True})
         self.send(404, {"error": "Not found"})
+
+    def edit(self, pid, d, what):
+        """Apply one edit operation, or undo or redo, under the lock. The spec and the log file are written together."""
+        op = self.body() if what == "edit" else None
+        with LOCK:
+            spec = read_json(os.path.join(d, "spec.json"), {})
+            log = edits.sync(read_log(pid), spec)
+            if what == "edit":
+                log, res = edits.log_apply(log, spec, op)
+                if not res["ok"]:
+                    if edits.stable_dump(log) != edits.stable_dump(read_log(pid)):
+                        write_json(log_path(pid), log)
+                    return self.send(400, dict(res, log=edits.log_view(log)))
+                new = res["spec"]
+                out = {k: v for k, v in res.items() if k != "spec"}
+            else:
+                res = (edits.undo if what == "undo" else edits.redo)(log, spec)
+                if not res["ok"]:
+                    return self.send(400, {"ok": False, "error": res["error"], "log": edits.log_view(log)})
+                log, new = res["log"], res["spec"]
+                out = {"ok": True, "description": res["description"], "entry": res["entry"], "issues": rules.validate(new)}
+            save_spec(pid, new)
+            write_json(log_path(pid), log)
+        out["spec"] = new
+        out["log"] = edits.log_view(log)
+        out["model"] = model_of(new)
+        return self.send(200, out)
 
     def do_GET(self):
         self.route("GET")
