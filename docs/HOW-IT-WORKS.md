@@ -4,7 +4,7 @@
 
 1. A design is one JSON spec in metres (`projects/<id>/spec.json`). The form makes it from a few size fields, or you write it.
 2. `shared/rules.py` checks it. Errors stop a build; guidelines warn.
-3. `shared/drawings.py`, `shared/dxf.py` and `shared/quantities.py` turn the spec into plans, a site plan or an elevation (SVG and DXF) and concept quantities. Pure Python, so this is instant and needs no Blender.
+3. `shared/drawings.py`, `shared/dxf.py` and `shared/quantities.py` turn the spec into plans, the four building elevations, a site plan or a bridge elevation (SVG and DXF) and concept quantities. Pure Python, so this is instant and needs no Blender.
 4. The local server starts Blender in the background with `engine/build.py`, which builds the model from the same spec with plain meshes (no booleans).
 5. `engine/checks.py` measures the built model and compares it with the spec: counts, sizes, ground contact, and the mesh volume of walls, slabs or deck against the Python quantities.
 6. Blender renders stills, exports GLB, and writes everything into a dated build folder with `report.json`.
@@ -18,7 +18,8 @@ shared/              pure Python, no Blender:
   rules.py             validation (structure first, then the rules in docs/RULES.md)
   generate.py          size fields -> full spec, and the starting points
   geom.py              polygon helpers (offsets, point in polygon, grid cells for slabs)
-  drawings.py          SVG plans, site plan, bridge elevation, title block
+  drawings.py          SVG plans, building elevations, site plan, bridge elevation, title block
+  elevation.py         the four building elevations from the solids, with hidden parts hidden
   dxf.py               the same drawings as ASCII DXF (R12)
   quantities.py        concept quantities, door and window schedule, rough cost, CSV
   solids.py            the building as plain boxes and prisms, the same geometry the engine builds
@@ -50,6 +51,23 @@ Blender's `bmesh.calc_volume` gives the volume of each closed mesh. The check pa
 
 Things the quantities leave out: plinth fill, foundations, lintels, sunshades, stair concrete, reinforcement, wastage. Plaster is both faces of every wall on the centre-line length, with openings out and no jambs.
 
+## Elevations
+
+A building has four elevations next to its plans: front, rear, left and right (`shared/elevation.py`). Left and right are as you stand at the front of the building, looking at it. They are drawn from the Python solids (`shared/solids.py`), so they always agree with the live model and the Blender build, and they are orthographic.
+
+Hidden parts are hidden exactly. Every solid is a box or a prism, so every face is flat:
+
+1. Only the faces that point at the viewer are kept.
+2. Coplanar faces of one kind of part are joined and only their outline is kept, so a wall shows its outline and its openings, not the cells the engine cuts it into.
+3. Each outline segment is clipped against every face in front of it. Along a segment both depths are linear, so the hidden stretch is worked out exactly, not sampled.
+4. Lines that lie on top of each other are drawn once.
+
+The colour style also paints the faces far to near, ordered pairwise by their depth at a point inside both outlines. A test checks the result by brute force: at points along every drawn line, no face that covers the point is nearer than the line.
+
+Each sheet has the ground line, level marks on the right (ground, plinth top, each floor, roof level, and the parapet top or the ridge top), the overall width under the ground and the overall height on the left (the building's bounds from `solids.bounds`, so sills, sunshades, the canopy, steps and bands may stick out past them), and the title block. Two styles: **line** (paper and ink, the default) and **colour** (each part in its colour from the look, with ink lines). The DXF has the lines on layers `A-ELEV-WALL`, `A-ELEV-ROOF`, `A-ELEV-TRIM`, `A-ELEV-STEP`, `A-ELEV-OPEN`, `A-ELEV-GRND` and `A-ELEV-LEVEL`, in metres, with x measured from the building's left edge and y the height above ground; a closed outline is one closed polyline.
+
+Bridges are out of scope here: a bridge keeps its one side elevation.
+
 ## Coordinates and conventions
 
 - Metres, Z up. Building front at `y = 0`. Bridges along `+x`, centred on `y = 0`.
@@ -76,7 +94,7 @@ projects/<id>/builds/<yyyymmdd-hhmmss>/
   model.blend        Blender file (when asked for)
   render_*.png       stills
   turntable.mp4      when asked for
-  drawings/*.svg     plans, site plan or elevation
+  drawings/*.svg     plans, the four elevations (line style, and colour style as *-colour.svg), site plan or bridge elevation
   drawings/*.dxf     the same as DXF
   quantities.csv     concept quantities
   quantities.json
