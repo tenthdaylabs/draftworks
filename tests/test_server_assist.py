@@ -141,6 +141,7 @@ def test_options_use_and_undo(base, answers):
     assert [o["title"] for o in r["options"]] == ["Soft green", "Sea blue"]
     o = r["options"][1]
     assert len(o["accepted"]) == 1 and "height must be from 0 to 5 m" in o["refused"][0]["reason"]
+    assert o["partial"] is True and r["options"][0]["partial"] is False and r["left_out"] is None
     assert r["options"][0]["model"]["solids"] and r["options"][0]["model"]["look"]["bands"]["on"] is True
     # nothing saved yet
     assert call(base, "/api/projects/%s" % pid)[1]["spec"] == spec

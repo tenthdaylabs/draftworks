@@ -138,19 +138,22 @@ def score_case(case, start, result):
     checks = case["checks"]
     expect_cannot = any(c["check"] == "cannot" for c in checks)
     or_cannot = any(c["check"] == "hue_or_cannot" for c in checks)
+    want_left_out = any(c["check"] == "left_out" for c in checks)     # a partly possible ask: the answer must say what it left out
     opts = result["options"]
     per = []
     geo = 0
     for o in opts:
         if assist.geometry_key(o["spec"]) != assist.geometry_key(start):
             geo += 1
-        per.append([bool(check_one(c, start, o["spec"])) for c in checks if c["check"] != "cannot"])
+        per.append([bool(check_one(c, start, o["spec"])) for c in checks if c["check"] not in ("cannot", "left_out")])
     if expect_cannot:
         passed = not opts
     elif or_cannot:
         passed = (not opts) or any(all(p) for p in per)
     else:
         passed = any(all(p) for p in per)
+    if want_left_out:
+        passed = passed and bool(result.get("left_out"))
     return {"passed": passed, "expect_cannot": expect_cannot, "option_checks": per, "geometry_changes": geo}
 
 
@@ -223,7 +226,8 @@ def run_model(model, effort, cases, options, key, cap_left, workers, log):
             cost = {"usd": res["usd"], "tokens_in": res["tokens_in"], "tokens_out": res["tokens_out"]}
             sc = score_case(case, start, res)
             row.update(ok=True, parsed=True, seconds=round(time.time() - t0, 2), calls=res["calls"], repaired=res["repaired"],
-                       cannot=res["cannot"], options=[{"title": o["title"], "why": o["why"], "accepted": [a["op"] for a in o["accepted"]],
+                       cannot=res["cannot"], left_out=res.get("left_out"),
+                       options=[{"title": o["title"], "why": o["why"], "partial": o.get("partial"), "accepted": [a["op"] for a in o["accepted"]],
                                                        "descriptions": [a["description"] for a in o["accepted"]],
                                                        "refused": [{"op": r["op"], "reason": r["reason"]} for r in o["refused"]],
                                                        "new_issues": [i["code"] for i in o["new_issues"]]} for o in res["options"]],

@@ -18,8 +18,11 @@ def house(t="house_g1"):
     return generate.generate(tp["kind"], tp["params"], tp["title"])
 
 
-def answer(*options, cannot=None):
-    return json.dumps({"cannot": cannot, "options": [{"title": t, "why": "Because.", "operations": ops} for t, ops in options]})
+def answer(*options, cannot=None, left_out=None):
+    d = {"cannot": cannot, "options": [{"title": t, "why": "Because.", "operations": ops} for t, ops in options]}
+    if left_out is not None:
+        d["left_out"] = left_out
+    return json.dumps(d)
 
 
 GREEN = [{"op": "set_colour", "part": "wall", "colour": "#DDE8DA"}, {"op": "set_bands", "on": True, "height": None, "projection": None}]
@@ -77,7 +80,7 @@ def test_parse_reads_fenced_json_and_cannot():
     p = assist.parse("```json\n" + answer(("A", GREEN)) + "\n```")
     assert p["cannot"] is None and p["options"][0]["title"] == "A" and len(p["options"][0]["operations"]) == 2
     p = assist.parse(answer(cannot="A pool is not part of the look."))
-    assert p == {"cannot": "A pool is not part of the look.", "options": []}
+    assert p == {"cannot": "A pool is not part of the look.", "left_out": None, "options": []}
 
 
 def test_words_sheetzero_does_not_use_are_not_shown():
@@ -373,7 +376,7 @@ def test_the_case_file():
         assert c["start"] in ids and 0 < len(c["text"]) <= assist.MAX_TEXT and c["checks"]
         s = house(c["start"])
         for k in c["checks"]:
-            if k["check"] != "cannot":
+            if k["check"] not in ("cannot", "left_out"):
                 ev.check_one(k, s, s)                    # every check kind is known and runs
 
 
@@ -395,5 +398,55 @@ def test_checks_decide_on_real_specs():
     case = {"checks": [{"check": "cannot"}]}
     assert ev.score_case(case, s, {"options": []})["passed"]
     assert not ev.score_case(case, s, {"options": [{"spec": g}]})["passed"]
+    part = {"checks": [{"check": "unchanged", "part": "wall"}, {"check": "left_out"}]}
+    assert not ev.score_case(part, s, {"options": [{"spec": g}], "left_out": None})["passed"]
+    assert ev.score_case(part, s, {"options": [{"spec": g}], "left_out": "No pool: it is not part of the look."})["passed"]
     moved = edits.apply(s, {"op": "move_wall", "wall": "GF_E", "distance": 0.3})["spec"]
     assert ev.score_case({"checks": [{"check": "any_change"}]}, s, {"options": [{"spec": moved}]})["geometry_changes"] == 1
+
+
+# ---------------------------------------------------------------- partly possible requests, the record, no-change colours
+def test_the_instruction_asks_for_the_possible_part_and_no_empty_operations():
+    t = assist.instruction(3)
+    assert "If part of it can be met, give options for that part" in t and "left_out" in t
+    assert "Never send an operation that changes nothing" in t
+    sc = assist.answer_schema()
+    assert "left_out" in sc["required"] and sc["properties"]["left_out"]["type"] == ["string", "null"]
+
+
+def test_a_partly_possible_request_keeps_the_possible_part_and_says_what_was_left_out():
+    house1 = house("house_gable")
+    teal = [{"op": "set_colour", "part": "door", "colour": "#1F6A66"}]
+    fake = assist.FakeClient([answer(("Teal doors", teal), left_out="Floor bands go at upper floors, and this house has one storey.")])
+    r = assist.propose(house1, "Teal doors and green floor bands at the first floor", 1, fake)
+    assert r["cannot"] is None and r["left_out"] == "Floor bands go at upper floors, and this house has one storey."
+    assert [a["op"]["op"] for a in r["options"][0]["accepted"]] == ["set_colour"] and r["options"][0]["partial"] is False
+    # an older answer shape: options and a "cannot" together; the cannot is about the part left out
+    r = assist.propose(house1, "x", 1, assist.FakeClient([answer(("Teal doors", teal), cannot="No bands on one storey.")]))
+    assert r["cannot"] is None and r["left_out"] == "No bands on one storey." and len(r["options"]) == 1
+    # the guard on words SheetZero does not use covers this sentence too
+    r = assist.propose(house1, "x", 1, assist.FakeClient([answer(("Teal doors", teal), left_out="Bands need an approved plan.")]))
+    assert r["left_out"] == "Part of the request cannot be done with SheetZero's changes."
+    r = assist.propose(house1, "x", 1, assist.FakeClient([answer(("Teal doors", teal))]))
+    assert r["left_out"] is None
+
+
+def test_an_option_with_a_refused_operation_is_marked_partial():
+    ops = [{"op": "set_colour", "part": "wall", "colour": "#DDE8DA"}, {"op": "set_parapet", "height": 7}]
+    r = assist.propose(house(), "green walls, tall parapet", 1, assist.FakeClient([answer(("A", ops)), answer(("A", ops))]))
+    o = r["options"][0]
+    assert o["partial"] is True and len(o["accepted"]) == 1 and len(o["refused"]) == 1
+    r = assist.propose(house(), "green", 1, assist.FakeClient([answer(("G", GREEN))]))
+    assert r["options"][0]["partial"] is False
+
+
+def test_a_colour_that_changes_nothing_visible_says_so():
+    s = house()
+    d = edits.apply(s, {"op": "set_colour", "part": "band", "colour": look.colour(s, "accent")})["description"]
+    assert d == ("Pinned the colour of the floor bands to %s, the colour they already show, so nothing changes now. "
+                 "They keep it when the trim colour changes." % look.colour(s, "accent"))
+    assert "(was" not in d
+    d = edits.apply(s, {"op": "set_wall_colour", "wall": "GF_S", "colour": look.colour(s, "wall"), "all_storeys": True})["description"]
+    assert d.startswith("Pinned wall GF_S to %s, the colour it already shows, so nothing changes now." % look.colour(s, "wall"))
+    d = edits.apply(s, {"op": "set_colour", "part": "band", "colour": "#2F5545"})["description"]
+    assert d == "Set the colour of the floor bands to #2F5545 (was %s)." % look.colour(s, "accent")
