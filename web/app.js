@@ -266,7 +266,9 @@ function queueSave(form) {
     } catch (e) { toast(e.message); }
   }, 350);
 }
-const viewLabel = v => v === "elevation" ? "Side elevation" : v === "site" ? "Site plan" : `${v} plan`;
+const ELEV = { front: "Front elevation", rear: "Rear elevation", left: "Left elevation", right: "Right elevation" };
+const elevSide = v => typeof v === "string" && v.startsWith("elevation:") ? v.slice(10) : null;
+const viewLabel = v => v === "elevation" ? "Side elevation" : v === "site" ? "Site plan" : elevSide(v) ? ELEV[elevSide(v)] : `${v} plan`;
 function viewButtons(onpick) {
   return h("div", { class: "views" }, S.cur.views.length > 1 ? S.cur.views.map(v => h("button", { class: "btn", "aria-pressed": v === S.view ? "true" : "false", onclick: ev => {
     S.view = v;
@@ -275,7 +277,8 @@ function viewButtons(onpick) {
   } }, viewLabel(v))) : null);
 }
 function sheet() { return h("div", { class: "sheet" }, h("div", { class: "inner", id: "sheetInner" })); }
-const drawingUrl = () => `/api/projects/${S.cur.meta.id}/drawing?view=${encodeURIComponent(S.view || "")}&units=${S.units}`;
+const drawingUrl = () => `/api/projects/${S.cur.meta.id}/drawing?view=${encodeURIComponent(S.view || "")}&units=${S.units}` +
+  (elevSide(S.view) && S.drawStyle === "colour" ? "&style=colour" : "");
 async function drawSheet() {
   const inner = $("#sheetInner");
   if (!inner) return;
@@ -926,13 +929,22 @@ function paneRenders(p) {
 // ---------------------------------------------------------------- drawings tab
 function paneDrawings(p) {
   const dxfUrl = () => `/api/projects/${S.cur.meta.id}/drawing.dxf?view=${encodeURIComponent(S.view || "")}`;
-  const svgName = () => `${S.cur.meta.name} ${S.view || "drawing"}.svg`;
+  const svgName = () => `${S.cur.meta.name} ${elevSide(S.view) ? viewLabel(S.view) + (S.drawStyle === "colour" ? " colour" : "") : S.view || "drawing"}.svg`;
   const dl = h("a", { class: "btn", href: drawingUrl(), download: svgName() }, "Download SVG");
   const dx = h("a", { class: "btn", href: dxfUrl(), download: "" }, "Download DXF");
   if (hasErr()) { dx.removeAttribute("href"); dx.title = "Fix the errors first"; dx.style.opacity = .5; }
-  const vb = viewButtons(() => { drawSheet(); dl.href = drawingUrl(); dl.download = svgName(); if (!hasErr()) dx.href = dxfUrl(); });
-  p.append(h("div", { class: "row", style: "margin-bottom:10px" }, unitSwitch(() => render()), dl, dx,
-    h("span", { class: "small muted" }, "Drawn from the spec, so it is always current. DXF is the R12 format that CAD programs read, in metres.")), vb, sheet());
+  // line or colour: only the elevations have a colour style
+  const style = h("div", { class: "seg", role: "group", "aria-label": "Elevation style", title: "Line: paper and ink, like a CAD sheet. Colour: each part in its colour from the look." },
+    [["line", "Line"], ["colour", "Colour"]].map(([v, l]) => h("button", { type: "button", "aria-pressed": (S.drawStyle || "line") === v ? "true" : "false", onclick: ev => {
+      S.drawStyle = v;
+      for (const b of ev.currentTarget.parentElement.children) b.setAttribute("aria-pressed", b === ev.currentTarget ? "true" : "false");
+      update();
+    } }, l)));
+  const update = () => { drawSheet(); dl.href = drawingUrl(); dl.download = svgName(); if (!hasErr()) dx.href = dxfUrl(); style.hidden = !elevSide(S.view); };
+  const vb = viewButtons(update);
+  style.hidden = !elevSide(S.view);
+  p.append(h("div", { class: "row", style: "margin-bottom:10px" }, unitSwitch(() => render()), style, dl, dx,
+    h("span", { class: "small muted" }, "Drawn from the spec, so it is always current. DXF is the R12 format that CAD programs read, in metres. Elevations come in a line style and a colour style; the DXF has the lines.")), vb, sheet());
   drawSheet();
 }
 

@@ -222,14 +222,14 @@ def create_project(spec, name):
     return pid
 
 
-def safe_drawing(spec, view, units):
+def safe_drawing(spec, view, units, style="line"):
     issues = rules.validate(spec)
     if not structure_ok(issues):
         msg = issues[0]["msg"] if issues else "The spec cannot be drawn."
         return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 90" width="640" height="90"><rect width="100%%" height="100%%" fill="#FBFCFD"/>'
                 '<text x="20" y="50" font-family="sans-serif" font-size="14" fill="#14213D">Nothing to draw yet. %s</text></svg>') \
             % msg.replace("&", "&amp;").replace("<", "&lt;")
-    return drawings.drawing(spec, view, units)
+    return drawings.drawing(spec, view, units, style)
 
 
 # ---------------------------------------------------------------- build jobs
@@ -488,11 +488,13 @@ class H(BaseHTTPRequestHandler):
         name = spec.get("name") or pid
         view = (q.get("view") or [None])[0]
         if tail == "drawing":
-            return self.send(200, safe_drawing(spec, view, units), "image/svg+xml")
+            style = "colour" if (q.get("style") or ["line"])[0] == "colour" else "line"
+            return self.send(200, safe_drawing(spec, view, units, style), "image/svg+xml")
         if tail == "drawing.dxf":
             if rules.errors(spec):
                 raise ValueError("Fix the errors in the design before exporting DXF.")
-            return self.send(200, dxf.dxf(spec, view), "application/dxf", filename="%s %s.dxf" % (name, view or "drawing"))
+            return self.send(200, dxf.dxf(spec, view), "application/dxf",
+                             filename="%s %s.dxf" % (name, drawings.view_label(view) if drawings.elevation_side(view) else view or "drawing"))
         if tail == "quantities" and method == "GET":
             if not structure_ok(rules.validate(spec)):
                 raise ValueError("Fix the errors in the design to see quantities.")
