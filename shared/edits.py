@@ -1059,6 +1059,33 @@ def apply(spec, op):
         return {"ok": False, "op": op, "error": r.msg, "refusal": {"code": r.code, "element": r.element, "msg": r.msg}}
 
 
+def apply_many(spec, ops, title):
+    """Apply several operations in order, all or nothing. Never changes spec. Used for an AI option: one title, one result.
+
+    Accepted: {"ok": true, "title", "ops", "spec", "description", "descriptions", "changed", "issues", "new_issues", "notes"}
+    Refused:  {"ok": false, "error", "index", "op", "refusal"}: the first operation that was refused, by its place in ops.
+    """
+    if not isinstance(ops, list) or not ops:
+        return {"ok": False, "error": "There are no operations to apply.", "index": None, "op": None,
+                "refusal": {"code": "op", "element": "", "msg": "There are no operations to apply."}}
+    cur = spec
+    done, descs, changed, notes = [], [], [], []
+    for k, op in enumerate(ops):
+        res = apply(cur, op)
+        if not res["ok"]:
+            return {"ok": False, "error": "Change %d of %d was refused: %s" % (k + 1, len(ops), res["error"]), "index": k, "op": op,
+                    "refusal": res["refusal"]}
+        cur = res["spec"]
+        done.append(res["op"])
+        descs.append(res["description"])
+        changed += [c for c in res["changed"] if c not in changed]
+        notes += [n for n in res["notes"] if n not in notes]
+    after = rules.validate(cur)
+    seen = {(i["level"], i["code"], i["where"], i["msg"]) for i in rules.validate(spec)}
+    return {"ok": True, "title": title, "ops": done, "spec": cur, "description": title, "descriptions": descs, "changed": changed,
+            "issues": after, "new_issues": [i for i in after if (i["level"], i["code"], i["where"], i["msg"]) not in seen], "notes": notes}
+
+
 # ---------------------------------------------------------------- edit log
 # Version 2 keeps one full copy of the current spec ("head") and, per entry, only the values the
 # entry changed ("patch": a list of {"path", "old", "new"}; "old" or "new" is left out where the key
@@ -1222,6 +1249,20 @@ def log_apply(log, spec, op):
     res = apply(spec, op)
     if res["ok"]:
         log = record(log, spec, res["spec"], "edit", res["description"], res["op"], res["changed"])
+    return log, res
+
+
+def log_apply_many(log, spec, ops, title, model):
+    """Apply an AI option (several operations, all or nothing) and record it as ONE entry of kind "assist", so one undo
+    takes the whole option back. The entry's op is {"op": "assist", "title", "model", "ops"}. Returns (log, result).
+    A refusal leaves the log as it was."""
+    log = sync(log, spec)
+    res = apply_many(spec, ops, title)
+    if res["ok"]:
+        n = len(res["ops"])
+        desc = "AI option \"%s\", %d change%s, proposed by %s: %s" % (title, n, "" if n == 1 else "s", model, " ".join(res["descriptions"]))
+        res["description"] = desc
+        log = record(log, spec, res["spec"], "assist", desc, {"op": "assist", "title": title, "model": model, "ops": res["ops"]}, res["changed"])
     return log, res
 
 
