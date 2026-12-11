@@ -16,6 +16,12 @@ Every operation it returns goes through the same door as a mouse edit:
 
 If any operation was refused, SheetZero sends the refusals back to the model once and asks for corrected options. One round only. If the corrected answer is worse (more refusals, or nothing usable where the first answer had something), the first answer stands. What is still refused is shown under "Left out", with SheetZero's reason. An option with nothing accepted is dropped.
 
+The model's sentence on why is never the record: the list of changes is. When any operation of an option was left out, the card says so right under the reason: "Part of this was left out. The list of changes below is what happens."
+
+A request that is only partly possible ("teal doors and green floor bands at the first floor" on a one-storey house) gets options for the part that is possible. The model says in one sentence what it left out and why (`left_out` in its answer), and each card shows that sentence after "Not done:". Only when nothing that was asked can be done does the answer come back as "cannot".
+
+The model is told never to send an operation that changes nothing. Setting a part to the colour it already shows is still accepted, because it pins the part to that colour, and its description says that and nothing more: "Pinned the colour of the floor bands to #2F5545, the colour they already show, so nothing changes now. They keep it when the trim colour changes."
+
 Nothing is saved until you press "Use this option". Then the server applies the option's accepted operations again, all or nothing, to the design as it is now (`edits.apply_many`), and records them as one entry of kind `assist` in the edit log, with the option's title and the model's id. If the design changed since you asked and an operation no longer fits, nothing changes and the screen says so.
 
 Every result carries the line: "Proposed by an AI model (model id). Every change was checked by SheetZero's rules. Concept only."
@@ -71,7 +77,7 @@ Hard limits in the code (`shared/assist.py`): 500 characters of request text, 3 
 
 ## Measured, 11 December 2026
 
-44 test cases (`tests/assist_cases.json`), each with checks that code can decide, one run per case and model, three options asked for, look operations only. Full report: [reports/2026-12-11-assist-evaluation.md](../reports/2026-12-11-assist-evaluation.md). Run it yourself with `python scripts/evaluate_assist.py` and your own key in `OPENROUTER_API_KEY`.
+Test cases in `tests/assist_cases.json` (44 in runs 1 and 2, 47 in run 3), each with checks that code can decide, one run per case and model, three options asked for, look operations only. Full report: [reports/2026-12-11-assist-evaluation.md](../reports/2026-12-11-assist-evaluation.md). Run it yourself with `python scripts/evaluate_assist.py` and your own key in `OPENROUTER_API_KEY`.
 
 Final instruction (run 2):
 
@@ -80,6 +86,14 @@ Final instruction (run 2):
 | google/gemini-3.5-flash-lite | 44 of 44 | 194 of 194 | 36 of 37 | 7 of 7 | 0 | USD 0.0025 (Rs 0.24) | 2.5 | 6.6 |
 | deepseek/deepseek-v4-flash | 43 of 44 | 268 of 269 | 36 of 37 | 6 of 7 | 0 | USD 0.0003 (Rs 0.03) | 5.0 | 27.6 |
 
+Run 3, the same day, after the fixes for partly possible requests, left-out operations and no-change colours, with three more cases (47 in all), default model only:
+
+| Model | Answers read | Operations accepted by the rules | Cases passed | "Cannot" handled | Geometry changed | Mean cost a request | Mean s | Worst s |
+|---|---|---|---|---|---|---|---|---|
+| google/gemini-3.5-flash-lite | 47 of 47 | 222 of 222 | 37 of 40 | 6 of 7 | 0 | USD 0.0027 (Rs 0.26) | 2.7 | 7.4 |
+
+Two numbers went down against run 2: 34 of the same 37 cases passed (was 36), and one impossible ask got unrelated options instead of "cannot". One sentence was added to the instruction after run 3 for that, and checked on the 12 impossible, other-orders and partly possible cases only (7 of 7 "cannot" handled). The report has the details.
+
 Run 1, with an earlier instruction, also measured openai/gpt-5.4-nano (30 of 37 cases passed, 6 of 7 "cannot" handled) and mistralai/mistral-small-2603 (36 of 37, 5 of 7). No option of any model, in either run, changed the building's geometry: the look-only limit is enforced by SheetZero, not by the model.
 
 What these numbers do not say: whether an option looks good (no check can judge taste), how the same case goes on another run (one run each), or how other people word their requests.
@@ -87,7 +101,7 @@ What these numbers do not say: whether an option looks good (no check can judge 
 ## Limits
 
 - Concept only. The options are suggestions for the look of a concept model, checked by SheetZero's rules, which are rules of thumb and guidelines (`docs/RULES.md`), not a building approval.
-- The model's one sentence on why can claim more than its operations do. The list of changes is what happens.
-- A request that is partly possible can come back as "cannot" for the whole of it (seen: "teal doors and green floor bands" on a one-storey house).
+- The model's one sentence on why can claim more than its operations do. The list of changes is what happens, and a card with anything left out says so.
+- The "Not done" sentence is the model's own words about what it left out. It is not checked by the rules.
 - Buildings only. Bridges have no AI options.
 - Cancel stops waiting; a request already sent may still be charged.
