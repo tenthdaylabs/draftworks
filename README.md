@@ -86,6 +86,19 @@ More renders: [house](docs/img/house_g1-hero.jpg), [its front view](docs/img/hou
 | Spec | The whole design as JSON. Edit it, or paste a spec written by hand or by any assistant: the rule check runs beside it and decides whether it is used. |
 | Activity | Build progress and logs, including a note when rendering fell back from the GPU to the CPU. |
 
+## Editing in the 3D view
+
+For buildings, the 3D model tab shows a live model as soon as you open a design. It is worked out in Python from the spec and drawn in the browser, so it needs no Blender build. "Built model" switches to the Blender build.
+
+<img src="docs/img/screen-live-edit.png" alt="Live 3D model: an interior wall picked and moved, with the edit's description and a new guideline finding beside the model">
+
+- Click or tap a wall, door, window or floor slab. The panel gives its numbers in metres, or in feet and inches with the exact metres beside them.
+- Drag a picked wall square to itself, or a picked door or window along its wall. The distance shows as you drag. It snaps to 50 mm, or 1 inch in feet; hold Shift, or untick the snap box on a touch screen, for 1 mm steps.
+- Or type it: move a wall by a distance, set an interior wall's thickness or a storey's height, add a door or window, resize or remove one.
+- Every change is one of the edit operations in [docs/EDITS.md](docs/EDITS.md). The server either refuses it with a plain reason, and nothing changes, or applies it and says what else changed and which rule findings are new.
+- The edit log lists every change with undo and redo (also Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z). "Show" hides the storeys above one, with the roof, so you can reach the inside walls.
+- After an edit the drawings, quantities, checks and spec are the new design. Bridges are not edited this way yet.
+
 ## Command line
 
 For people who do not want the browser. It finds Blender the same way the app does.
@@ -109,7 +122,7 @@ All on one Linux machine (2 CPUs, no GPU) with the Blender 5.2.5 Python module (
 - **Bad inputs:** 36 deliberately broken specs (missing fields, text where numbers belong, crossing footprints, overlapping openings, walls out of order, a building bigger than its plot, negative spans and more). The rules stopped all 36, and the engine refused all 36 when run directly.
 - **Quantities against the model:** every build compares the mesh volume of walls and slabs (or the deck) with the quantities worked out in Python. They have to agree within 1 percent. Across the 94 volume checks in that run the largest gap was 0.005 cubic metres (0.0015 percent). The quantity formulas are also tested against hand arithmetic on simple shapes (`tests/test_quantities.py`).
 - **Full builds with renders** (draft quality, 960 x 540, four stills and a GLB, on the CPU): all 7 starting points passed, 75 to 107 seconds each (median 99.8 s). Houses take about 100 s, bridges about 78 s.
-- **Test suite:** 130 tests pass with `bpy` installed (Python 3.13). Without Blender, 119 pass and the 11 engine tests are skipped, on Python 3.10 and 3.13.
+- **Test suite:** 199 tests pass with `bpy` installed (Python 3.13), counted on 11 December 2026. Without Blender the 11 engine tests are skipped. (On 8 December it was 130 tests, and 119 without Blender, on Python 3.10 and 3.13.)
 - **DXF:** every drawing of every starting point is read back with ezdxf and audited with no errors. I have not opened them in AutoCAD or LibreCAD myself.
 - **Browser:** every tab looked at in Chromium at 1920 x 1080 and 1440 x 900, with no console errors.
 - **On GitHub:** since the repository went public on 8 December 2026 the workflow runs on every push. The tests that need no Blender pass on Linux and on Windows for Python 3.10, 3.11, 3.12 and 3.13, and the engine tests and a 20-variant evaluation pass on Linux with `bpy` 5.2.5.
