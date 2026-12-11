@@ -200,13 +200,14 @@ def ground(radius, z=0.0, material="grass"):
 # Daylight that keeps the picked colours. A sunlit wall gets about 1.0 of light in all (the sun about three quarters,
 # the sky the rest), so with the Standard view transform it renders close to its own colour; walls turned away from
 # the sun get the sky light only and read as shaded. The sky texture is strongly blue, so it is taken mostly grey,
-# or every wall would turn cool. The sun is a touch warm against the green bounce from the grass.
+# or every wall would turn cool. The sun is a touch warm against the green bounce from the grass. The camera does not
+# see the sky texture: under the Standard view it would show a dark band below the horizon.
 # Measured on six wall colours, see CHANGELOG.
 SUN_ENERGY = 2.7
 SUN_COLOUR = (1.0, 0.92, 0.93)
 SKY_SATURATION = 0.2
 SKY_LIGHT = 0.085        # strength of the sky as light on the building
-SKY_SEEN = 0.048         # strength of the sky where the camera sees it (behind the side views): a pale grey, not burnt out
+BACKDROP = "#E9EEF2"     # what the camera sees where there is no ground: a pale haze, plain, with no dark band at the horizon
 
 
 def setup_light(sc, sun_az=-35.0, sun_el=38.0):
@@ -232,8 +233,8 @@ def setup_light(sc, sun_az=-35.0, sun_el=38.0):
     grey = nt.nodes.new("ShaderNodeHueSaturation")
     grey.inputs["Saturation"].default_value = SKY_SATURATION
     nt.links.new(sky.outputs[0], grey.inputs["Color"])
-    nt.links.new(grey.outputs[0], bg.inputs[0])
-    bg.inputs[1].default_value = SKY_SEEN
+    bg.inputs[0].default_value = hex_rgba(BACKDROP)
+    bg.inputs[1].default_value = 1.0
     lit = nt.nodes.new("ShaderNodeBackground")
     lit.inputs[1].default_value = SKY_LIGHT
     nt.links.new(grey.outputs[0], lit.inputs[0])
@@ -241,7 +242,7 @@ def setup_light(sc, sun_az=-35.0, sun_el=38.0):
     mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
     nt.links.new(lit.outputs[0], mix.inputs[1])          # every other ray: the sky as light on the building
-    nt.links.new(bg.outputs[0], mix.inputs[2])           # camera rays: the sky as seen behind the building
+    nt.links.new(bg.outputs[0], mix.inputs[2])           # camera rays: the backdrop
     nt.links.new(mix.outputs[0], out.inputs["Surface"])
     sd = bpy.data.lights.new("sun", "SUN")
     sd.energy = SUN_ENERGY
