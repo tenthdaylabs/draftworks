@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from shared import blender, drawings, dxf, edits, generate, quantities, rules, solids  # noqa: E402
+from shared import blender, drawings, dxf, edits, generate, look, quantities, rules, solids  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
 VERSION = "0.4.0"
@@ -137,11 +137,12 @@ def read_log(pid):
 
 
 def model_of(spec):
-    """Solids and volumes by kind for a building. None for a bridge (the Python model covers buildings only)."""
+    """Solids and volumes by kind for a building, and the look as a screen shows it (shared/look.py summary).
+    None for a bridge (the Python model covers buildings only)."""
     if spec.get("kind") != "building":
         return None
     sl = solids.solids(spec)
-    return {"solids": sl, "volumes": solids.volumes(sl), "bounds": solids.bounds(sl)}
+    return {"solids": sl, "volumes": solids.volumes(sl), "bounds": solids.bounds(sl), "look": look.summary(spec)}
 
 
 def create_project(spec, name):
@@ -404,10 +405,11 @@ class H(BaseHTTPRequestHandler):
             spec = b.get("spec") or read_json(os.path.join(d, "spec.json"))
             if not isinstance(spec, dict) or spec.get("kind") not in ("building", "bridge"):
                 raise ValueError("The spec needs a kind: building or bridge.")
-            if b.get("params") is not None:
-                spec = generate.generate(spec["kind"], b["params"], spec.get("name"))
             with LOCK:
                 old = read_json(os.path.join(d, "spec.json"), {})
+                if b.get("params") is not None:
+                    # a rebuild from the Design tab's fields keeps the look set in the 3D model tab (shared/look.py)
+                    spec = look.carry(old, generate.generate(spec["kind"], b["params"], spec.get("name")))
                 log = edits.sync(read_log(pid), old)
                 save_spec(pid, spec, (b.get("name") or "").strip()[:80] or None)
                 new = read_json(os.path.join(d, "spec.json"), {})
