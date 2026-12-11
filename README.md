@@ -99,6 +99,19 @@ For buildings, the 3D model tab shows a live model as soon as you open a design.
 - The edit log lists every change with undo and redo (also Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z). "Show" hides the storeys above one, with the roof, so you can reach the inside walls.
 - After an edit the drawings, quantities, checks and spec are the new design. Bridges are not edited this way yet.
 
+## Colours and the elevation kit
+
+The live model is drawn in the building's own colours, the same ones the Blender build uses. With nothing picked, the side panel has a "Look" section:
+
+<img src="docs/img/screen-look.png" alt="Live 3D model in the Deep green and stone palette, with a blue feature wall on the front face, floor bands and a deeper door canopy, and the list of ready palettes beside it">
+
+- Eight ready palettes, each one click and one undo step. The first is the colours every new design starts with.
+- A colour for each part: walls, trim, plinth, slab edges, floor bands, parapet, coping, sills, sunshades, window frames, doors, door frames, the door canopy, entrance steps, and the roof of a gable house. Use the colour picker or type `#RRGGBB`. Most parts follow the wall or trim colour until you give them their own.
+- A feature wall: pick an outside wall and give it a colour, for that wall or for the same face on every storey. "Clear" takes it back.
+- The elevation kit, in metres or feet and inches: sunshades on or off and how far they project, the parapet height, projecting floor bands at each upper floor, the main door canopy's size and the entrance steps.
+
+Each change is one edit operation, listed in the edit log and undone like any other (see [docs/EDITS.md](docs/EDITS.md#the-look)). Colours and the kit leave the walls, slabs and quantities as they were; floor bands get a quantity line of their own. The Design tab's two colour fields are the same wall and trim colours, and a rebuild from the Design tab keeps the rest of the look.
+
 ## Command line
 
 For people who do not want the browser. It finds Blender the same way the app does.
@@ -122,7 +135,7 @@ All on one Linux machine (2 CPUs, no GPU) with the Blender 5.2.5 Python module (
 - **Bad inputs:** 36 deliberately broken specs (missing fields, text where numbers belong, crossing footprints, overlapping openings, walls out of order, a building bigger than its plot, negative spans and more). The rules stopped all 36, and the engine refused all 36 when run directly.
 - **Quantities against the model:** every build compares the mesh volume of walls and slabs (or the deck) with the quantities worked out in Python. They have to agree within 1 percent. Across the 94 volume checks in that run the largest gap was 0.005 cubic metres (0.0015 percent). The quantity formulas are also tested against hand arithmetic on simple shapes (`tests/test_quantities.py`).
 - **Full builds with renders** (draft quality, 960 x 540, four stills and a GLB, on the CPU): all 7 starting points passed, 75 to 107 seconds each (median 99.8 s). Houses take about 100 s, bridges about 78 s.
-- **Test suite:** 199 tests pass with `bpy` installed (Python 3.13), counted on 11 December 2026. Without Blender the 11 engine tests are skipped. (On 8 December it was 130 tests, and 119 without Blender, on Python 3.10 and 3.13.)
+- **Test suite:** 246 tests pass with `bpy` installed (Python 3.13), counted on 11 December 2026. Without Blender the 13 engine tests are skipped. (On 8 December it was 130 tests, and 119 without Blender, on Python 3.10 and 3.13.)
 - **DXF:** every drawing of every starting point is read back with ezdxf and audited with no errors. I have not opened them in AutoCAD or LibreCAD myself.
 - **Browser:** every tab looked at in Chromium at 1920 x 1080 and 1440 x 900, with no console errors.
 - **On GitHub:** since the repository went public on 8 December 2026 the workflow runs on every push. The tests that need no Blender pass on Linux and on Windows for Python 3.10, 3.11, 3.12 and 3.13, and the engine tests and a 20-variant evaluation pass on Linux with `bpy` 5.2.5.

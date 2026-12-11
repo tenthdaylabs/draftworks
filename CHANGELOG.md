@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+The look of a building can now be set by hand: a colour for each part, a feature wall, eight ready palettes, and a small elevation kit. Every change is a checked edit operation that can be undone. A spec without the new fields builds, draws and counts exactly as before.
+
+Added
+- `shared/look.py`: the colour parts and their defaults, eight ready palettes as plain data with a one-line description each, the elevation kit's defaults and limits, and `look.summary()` for a screen.
+- Spec fields (all optional): `finish.colours` (a colour per part), `walls[].colour` (a feature wall), `finish.sunshade_depth`, `finish.bands`, `finish.canopy`, `finish.steps`. See `docs/SPEC.md`.
+- Eight edit operations: `set_colour`, `set_wall_colour`, `apply_palette`, `set_sunshades`, `set_parapet`, `set_bands`, `set_canopy`, `set_steps`, with the refusal codes `wall_interior`, `roof_not_flat`, `no_upper_floor` and `no_main_door`. `edits.schema()` (now version 2) also lists the parts and the palettes. They do not mark the spec as custom, and they keep the Design tab's fields in step.
+- Projecting floor bands at each upper floor: new geometry in the engine (objects of kind `band`), in the solids, and a quantity line "Floor bands" with its own acceptance check of mesh volume against the quantities.
+- The rules check the look: colours must be `#RRGGBB`, part names must be known, and the kit's sizes stay in ranges listed in `docs/RULES.md` as rules of thumb.
+- The solids now include window and door frames, glass, door leaves, sills, sunshades, the main door canopy, entrance steps and floor bands, and every solid carries its `part` and resolved `colour`. Measured against the Blender build on 58 designs, the largest gap was 3.3e-5 of a part's volume and 2.1 micrometres.
+- The live model draws these parts in the building's colours. With nothing picked, the side panel has a "Look" section: the palettes, a colour picker and hex field for each part, and the elevation kit. A picked outside wall has "Wall colour" for this wall or this face on every storey, and "Clear". A sill, sunshade, canopy or step picks its window or door; a band picks its floor.
+
+Changed
+- The live model's default colours are now the build's colours: slabs, plinth and coping show the trim colour, doors the door colour and the paving its own grey, where 0.4.0 drew them in its own pale greys. The camera and framing are the same as before.
+- A picked part that is already close to mint is tinted towards ink instead, so the pick shows on any colour.
+- Changing a field on the Design tab keeps the part colours, feature walls and the elevation kit set in the 3D model tab.
+- The engine builds each window with four material slots (frame, glass, sill, sunshade) and each door with four (frame, leaf, canopy, steps). The geometry, faces, object count and colours of a spec without the new fields are unchanged.
+
 ## 0.4.0, 11 December 2026
 
 Buildings can now be edited in a live 3D view, with no Blender build. Every change is one checked edit operation, and every change can be undone.

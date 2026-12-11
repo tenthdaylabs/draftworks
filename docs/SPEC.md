@@ -64,7 +64,7 @@ This is cut down to fit, so it gives one guideline warning (window area: most wi
 | `rooms` | list, *optional* | Used for names and areas on plans, carpet areas and room rules. |
 | `stairs` | list, *optional* | Dog-leg stairs. |
 | `roof` | object, *optional* | Flat with parapet (default) or gable. |
-| `finish` | object, *optional* | Colours. |
+| `finish` | object, *optional* | Colours and the elevation kit: sunshades, floor bands, the door canopy and steps. |
 | `plot` | object, *optional* | Plot, setbacks and limits. Gives the site plan and the plot checks. |
 | `acceptance` | object, *optional* | What the built model is measured against. |
 
@@ -86,6 +86,7 @@ This is cut down to fit, so it gives one guideline warning (window area: most wi
 | `start`, `end` | `[x, y]` | Centre line, at least 0.3 m long. |
 | `type` | `"ext"` or `"int"` | Exterior walls are 230 mm, interior 115 mm, unless `thickness` is given. **Exterior walls on a storey must be listed in loop order**: each starts where the one before it ended, and the last ends where the first starts. That is how corners close with no overlap. |
 | `thickness` | m, *optional* | 0.05 to 1.0. |
+| `colour` | colour, *optional* | A feature wall: this wall's own colour, `#RRGGBB`. Without it the wall takes `finish.wall`. The edit operation only gives exterior walls a colour. |
 
 ### `openings[]`
 
@@ -123,13 +124,33 @@ This is cut down to fit, so it gives one guideline warning (window area: most wi
 | Field | Type | Meaning |
 |---|---|---|
 | `type` | `flat` or `gable` | Gable needs a rectangular footprint. The ridge runs along the longer side. |
-| `parapet_height` | m | Flat roofs. 0 for no parapet. The parapet is 150 mm thick, built on the outer edge. |
+| `parapet_height` | m | Flat roofs, 0 to 5. 0 for no parapet. Default 1.0. The parapet is 150 mm thick, built on the outer edge, with a 60 mm coping on top. |
 | `overhang` | m | Gable eaves overhang, default 0.5. |
 | `pitch` | degrees | Gable pitch, 5 to 60, default 25. |
 
 ### `finish`
 
-`wall` and `accent` are colours like `#E6E9E4`. `accent` is used for the plinth, slab edges, sills and sunshades. `sunshades: false` drops the sunshades over windows.
+The look of the building. Every field is optional, and a spec without them builds, draws and counts as it always did. The edit operations in [EDITS.md](EDITS.md#the-look) change all of it, one checked step at a time.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `wall` | colour | The walls, gable end walls and the parapet. Default `#E6E9E4`. |
+| `accent` | colour | The trim: plinth, slabs, coping, sills, sunshades, the door canopy and floor bands. Default `#4F6D7A`. |
+| `colours` | object | A colour for any other part, by part name: `plinth`, `slab`, `band`, `parapet`, `coping`, `sill`, `sunshade`, `frame` (window frames), `door`, `door_frame`, `canopy`, `steps`, `roof` (gable roof planes). A part left out follows the wall or trim colour, or has its own default. The list, with what each part covers, is `look.PARTS` in `shared/look.py` and `parts` in `edits.schema()`. |
+| `sunshades` | true or false | Sunshades over outside windows (not ventilators). Default true. |
+| `sunshade_depth` | m, 0.2 to 1.2 | How far a sunshade projects from the wall face. Default 0.5. |
+| `bands` | object | Projecting floor bands: `{"on", "height", "projection"}`. Off by default; height 0.3 m (0.075 to 0.6), projection 0.075 m (0.025 to 0.3). One band runs round the outer wall face at each upper floor, centred on the slab edge below that floor. |
+| `canopy` | object | The canopy over the main door: `{"on", "depth", "side_overhang"}`. On by default; depth 1.2 m (0.3 to 3), 0.5 m past the door at each side (0 to 2). 100 mm thick, 150 mm above the door head. |
+| `steps` | object | The entrance steps down from the main door: `{"tread", "side_overhang"}`. Tread 0.3 m (0.25 to 0.45) below a 0.6 m landing, 0.4 m past the door at each side (0 to 1.5). The number of steps comes from the plinth height, at most 160 mm a step. |
+
+Colours are written `#RRGGBB`, for example `#2F5545`. The rules refuse anything else. Glass, interior stairs and the paving round the building keep fixed colours.
+
+```json
+"finish": {"wall": "#E2DFD6", "accent": "#2F5545", "sunshades": true, "sunshade_depth": 0.6,
+           "colours": {"frame": "#F1F0EA", "door": "#2B4237"},
+           "bands": {"on": true, "height": 0.3, "projection": 0.075},
+           "canopy": {"on": true, "depth": 1.8, "side_overhang": 0.5}}
+```
 
 ### `plot`
 
@@ -153,7 +174,7 @@ What the built model is measured against. The form fills it in. All fields are o
 | `height` | Overall height, within 100 mm. |
 | `ground_contact` | The lowest point is within 350 mm of ground level. |
 
-Every building build also compares the mesh volume of the walls and of the slabs with the quantities worked out in Python, within 1 percent. You do not need to ask for that.
+Every building build also compares the mesh volume of the walls and of the slabs (and of the floor bands, when they are on) with the quantities worked out in Python, within 1 percent. You do not need to ask for that.
 
 ## Bridge
 

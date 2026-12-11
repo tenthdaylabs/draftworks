@@ -7,6 +7,8 @@ Two pieces of the core that the browser screen (and later the Android app) build
 
 Both are pure Python, standard library only. Bridges are not covered yet: edits on a bridge are refused, and `solids()` raises an error for one.
 
+There are fifteen operations: seven that change the building (walls, openings, storeys) and eight that change its look (colours, ready palettes and the elevation kit, see [The look](#the-look)). The look lives in `shared/look.py`.
+
 ## How an edit works
 
 ```python
@@ -84,6 +86,10 @@ Refusal codes (also in `edits.schema()["refusal_codes"]`):
 | `stair_cut` | A wall would cut through a stair. |
 | `stair_outside` | A stair would end up outside the footprint. |
 | `ext_thickness` | Exterior walls stay 230 mm. |
+| `wall_interior` | Only an exterior wall can have its own colour. |
+| `roof_not_flat` | A gable roof has no parapet. |
+| `no_upper_floor` | A building with one storey has no upper floor for a band. |
+| `no_main_door` | No main door on an exterior wall, so no canopy or entrance steps. |
 | `rules` | Anything else the rules stop. The message is the rule's own. |
 
 ### Snapping
@@ -111,6 +117,9 @@ Every accepted edit writes these ids into the spec it returns (and says so in `n
 | Stair | `stair:<storey>:<n>`, n counts the stairs on that storey from 1 |
 | Roof (parapet, coping, gable end walls, roof planes) | `roof` |
 | Paved apron | `site` |
+| A part's colour (in `changed`) | `colour:<part>`, for example `colour:accent` |
+| Sunshades, floor bands, door canopy, entrance steps (in `changed`) | `sunshades`, `bands`, `canopy`, `steps` |
+| Floor band (solids) | the name of the storey whose slab it wraps, as for the slab |
 
 ## The operations
 
@@ -226,6 +235,139 @@ Exterior walls are refused: the corners, the footprint offset and the slab edges
 
 "Set wall GF_mid to 0.23 m thick (was 0.115 m)."
 
+## The look
+
+Eight operations change how the building looks and nothing else: no wall, opening, room or storey moves. So, unlike the seven above, they do **not** set the `custom` flag. Where the spec has Design tab fields (`params`), they keep them in step: the wall and accent colours, sunshades on or off and the parapet height. Every such change is listed in `notes`. A rebuild from the Design tab's fields then keeps the whole look (see [The Design tab and the look](#the-design-tab-and-the-look)).
+
+`edits.schema()` also gives `parts` (each colour part: name, label, what it covers, default colour, the part it follows) and `palettes` (each ready palette: id, name, one-line description, colours).
+
+A colour is written `#RRGGBB` (upper or lower case; it is kept in capitals) or is `null` for the default. Any colour is allowed: the brand rule against red and yellow covers the app's own defaults and palettes, not a colour you pick.
+
+### set_colour
+
+| Field | Type | Meaning |
+|---|---|---|
+| `part` | one of `wall`, `accent`, `plinth`, `slab`, `band`, `parapet`, `coping`, `sill`, `sunshade`, `frame`, `door`, `door_frame`, `canopy`, `steps`, `roof` | `wall` and `accent` (the trim) are the two base colours, the same two as the Design tab's fields. |
+| `colour` | colour or `null` | `null` sends the part back to its default. |
+
+Parts without a colour of their own follow another: `parapet` follows `wall`; `plinth`, `slab`, `band`, `coping`, `sill`, `sunshade` and `canopy` follow `accent`; `door_frame` follows `frame`. `frame`, `door`, `steps` and `roof` have defaults of their own. Glass, interior stairs and the paving keep fixed colours.
+
+```json
+{"op": "set_colour", "part": "accent", "colour": "#2F5545"}
+```
+
+"Set the colour of the trim to #2F5545 (was #4F6D7A)."
+
+### set_wall_colour
+
+| Field | Type | Meaning |
+|---|---|---|
+| `wall` | wall id | An exterior wall. |
+| `colour` | colour or `null` | `null` clears it: the wall takes the wall colour again. |
+| `all_storeys` | true or false, optional | true: every exterior wall on the same footprint edge, on every storey. |
+
+Writes `colour` on the wall itself, so the colour moves with the wall in `move_wall`. An exterior wall owns the corner at its start, and the end of that corner lies in the face of the wall before it; that end face takes the colour of the wall before, so each face shows one colour right up to its corners (in the engine as a second material on the wall, in the solids as `start_face`). Refused for an interior wall (`wall_interior`), and with `all_storeys` for an exterior wall that is not on a footprint edge (`wall_not_on_footprint`).
+
+```json
+{"op": "set_wall_colour", "wall": "GF_S", "colour": "#2F5545", "all_storeys": true}
+```
+
+"Set wall GF_S to #2F5545. The same face on every storey: F1_S."
+
+### apply_palette
+
+| Field | Type | Meaning |
+|---|---|---|
+| `palette` | palette id | `standard`, `slate_white`, `green_stone`, `sand_charcoal`, `sea_blue`, `sage_grey`, `teal_concrete`, `graphite_mist`. |
+
+Sets the walls, trim, window frames, doors, steps and roof in one step, so one undo takes it back. Every other part's own colour is cleared, so it follows the wall or trim colour of the palette. Feature walls stay. `standard` is the colours every new design starts with. Refused with `no_change` when the palette is already in use.
+
+```json
+{"op": "apply_palette", "palette": "green_stone"}
+```
+
+"Applied the palette "Deep green and stone": walls #E2DFD6, trim #2F5545, window frames #F1F0EA, doors #2B4237."
+
+### set_sunshades
+
+| Field | Type | Meaning |
+|---|---|---|
+| `on` | true or false | Sunshades over every outside window (ventilators have none). |
+| `depth` | m, 0.2 to 1.2, optional | Projection from the wall face. Default 0.5. |
+
+```json
+{"op": "set_sunshades", "on": true, "depth": 0.6}
+```
+
+"Sunshades on, 0.60 m deep (was on, 0.50 m)."
+
+### set_parapet
+
+| Field | Type | Meaning |
+|---|---|---|
+| `height` | m, 0 to 5 | Above the roof slab. 0 removes the parapet and its coping. |
+
+Flat roofs only (`roof_not_flat`). Outside 1.0 to 1.2 m the guideline `parapet` comes back as a finding. `acceptance.height` moves with it when present.
+
+```json
+{"op": "set_parapet", "height": 1.1}
+```
+
+"Set the parapet to 1.10 m high (was 1.00 m)."
+
+### set_bands
+
+| Field | Type | Meaning |
+|---|---|---|
+| `on` | true or false | A band round the building at each upper floor. |
+| `height` | m, 0.075 to 0.6, optional | Centred on the slab edge. Default 0.3. |
+| `projection` | m, 0.025 to 0.3, optional | Out from the wall face. Default 0.075. |
+
+Refused on a one-storey building (`no_upper_floor`). The band volume is a line of its own in the quantities ("Floor bands", group "Elevation"), and every build measures the band mesh against it.
+
+```json
+{"op": "set_bands", "on": true, "height": 0.3, "projection": 0.075}
+```
+
+"Floor bands on at 1 upper floor, 0.30 m high and 0.075 m proud of the wall."
+
+### set_canopy
+
+| Field | Type | Meaning |
+|---|---|---|
+| `on` | true or false | The canopy over the main door. |
+| `depth` | m, 0.3 to 3.0, optional | Out from the wall face. Default 1.2. |
+| `side_overhang` | m, 0 to 2.0, optional | Past the door at each side. Default 0.5. |
+
+Refused when there is no main door on an exterior wall (`no_main_door`).
+
+```json
+{"op": "set_canopy", "on": true, "depth": 1.5, "side_overhang": 0.6}
+```
+
+"Door canopy on, 1.50 m deep and 0.60 m past the door at each side (was on, 1.20 m and 0.50 m)."
+
+### set_steps
+
+| Field | Type | Meaning |
+|---|---|---|
+| `tread` | m, 0.25 to 0.45, optional | Each step below the 0.6 m landing at the door. Default 0.3. |
+| `side_overhang` | m, 0 to 1.5, optional | Past the door at each side. Default 0.4. |
+
+Give at least one. The number of steps comes from the plinth height (at most 160 mm a step). Refused when there is no main door on an exterior wall (`no_main_door`).
+
+```json
+{"op": "set_steps", "tread": 0.35}
+```
+
+"Entrance steps: 0.35 m tread, 0.40 m past the door at each side (was 0.30 m and 0.40 m)."
+
+### The Design tab and the look
+
+The Design tab's "Wall colour", "Accent colour", "Sunshades over windows" and "Parapet" fields and the look operations change the same values: `finish.wall`, `finish.accent`, `finish.sunshades` and `roof.parapet_height`. A look operation writes the field too, and a change of field writes the spec, so the two never disagree.
+
+Changing any field on the Design tab rebuilds the spec from the fields, as before. The server then puts back the rest of the look from the spec it replaces (`look.carry`): part colours, sunshade depth, bands, canopy, steps, and feature wall colours on walls whose id is still there. Hand edits to walls and openings are still dropped by a rebuild, and the Design tab still warns about that when the spec is `custom`.
+
 ## The edit log
 
 The log is plain JSON, kept by the server as `projects/<id>/edits.json`:
@@ -263,22 +405,30 @@ solids.bounds(sl)                 # [[min x, y, z], [max x, y, z]], scenery left
 Each solid:
 
 ```json
-{"kind": "wall", "element": "GF_S", "storey": "GF", "shape": "box", "min": [-0.115, -0.115, 0.45], "max": [0.5, 0.115, 3.3]}
+{"kind": "wall", "element": "GF_S", "storey": "GF", "shape": "box", "min": [-0.115, -0.115, 0.45], "max": [0.5, 0.115, 3.3],
+ "part": "wall", "colour": "#E6E9E4"}
 {"kind": "plinth", "element": "footprint", "shape": "prism",
- "base": [[-0.165, -0.165, 0.0], [10.165, -0.165, 0.0], [10.165, 9.665, 0.0], [-0.165, 9.665, 0.0]], "extrude": [0.0, 0.0, 0.45]}
+ "base": [[-0.165, -0.165, 0.0], [10.165, -0.165, 0.0], [10.165, 9.665, 0.0], [-0.165, 9.665, 0.0]], "extrude": [0.0, 0.0, 0.45],
+ "part": "plinth", "colour": "#4F6D7A"}
 ```
+
+`part` is the colour part (or `glass`, `stair` or `site` for the fixed colours) and `colour` the colour it is drawn in, worked out from the spec by `shared/look.py`. A screen draws `colour` and needs no colour rules of its own. A wall box that holds the corner at the wall's start may also carry `"start_face": {"normal": [x, y, 0], "colour": "#RRGGBB"}` when the wall before it has another colour: the face with that outward normal is drawn in that colour.
 
 A box is axis-aligned. A prism is a flat polygon `base` swept along `extrude`; it is used for walls that do not run along x or y, slabs on footprints that are not orthogonal, the plinth, parapet and coping strips, gable end walls and roof planes. Metres, Z up, in the spec's coordinates.
 
-It follows `engine/building.py` exactly for walls (cells cut at every jamb, sill and head line, the loop-order corner rule), slabs (the same grid of cells, stair holes out), plinth, stairs, parapet, coping, gable end walls, roof planes and the paved apron. Wall cells are merged into larger boxes where they line up, so there are fewer solids than cells. Windows and doors are one box each, the opening's size at the frame depth (80 mm). The engine also builds frames, glass, sills, sunshades, the main door canopy and steps: those are not in this model.
+It follows `engine/building.py` exactly for walls (cells cut at every jamb, sill and head line, the loop-order corner rule), slabs (the same grid of cells, stair holes out), plinth, stairs, parapet, coping, gable end walls, roof planes and the paved apron. Wall cells are merged into larger boxes where they line up, so there are fewer solids than cells.
+
+Windows and doors are built as the engine builds them: frame pieces (part `frame` or `door_frame`), the glass or the door leaf, all of kind `window` or `door` and inside the opening's box at the frame depth (80 mm). The elevation parts have kinds of their own, so they never change the volumes of walls, slabs or parapets: `sill` and `sunshade` (outside windows), `canopy` and `steps` (the main door), all with the opening's id as `element`, and `band` (one ring of prisms per upper floor, named like the slab it wraps). In the engine the sill and sunshade are faces of the window object, and the canopy and steps faces of the door object, each with a material of its own.
+
+`bounds()` leaves the elevation parts out, so the frame of the building, and the live view's camera, do not move when they change.
 
 ## Server paths
 
 | Method and path | Body | Returns |
 |---|---|---|
 | `GET /api/edits/schema` (also `/api/projects/<id>/edits/schema`) | | `edits.schema()` |
-| `GET /api/projects/<id>/solids` | | `{"solids", "volumes", "bounds"}`. 400 for a bridge, or when the structure checks fail (as for quantities). |
-| `POST /api/projects/<id>/edit` | one operation | 200: the accepted result without `spec`, plus `spec`, `log` (as `log_view`) and `model` (solids, volumes, bounds). 400: the refusal, plus `log`. |
+| `GET /api/projects/<id>/solids` | | `{"solids", "volumes", "bounds", "look"}`. `look` is `look.summary(spec)`: every part with its colour and whether it has its own, the palettes, the colour of each wall, the feature walls, and the elevation kit with its limits. 400 for a bridge, or when the structure checks fail (as for quantities). |
+| `POST /api/projects/<id>/edit` | one operation | 200: the accepted result without `spec`, plus `spec`, `log` (as `log_view`) and `model` (solids, volumes, bounds, look). 400: the refusal, plus `log`. |
 | `POST /api/projects/<id>/undo` | | 200: `{"ok", "description", "entry", "issues", "spec", "log", "model"}`. 400: `{"ok": false, "error": "Nothing to undo.", "log"}`. |
 | `POST /api/projects/<id>/redo` | | The same as undo. |
 | `GET /api/projects/<id>/edits` | | `log_view` of the log. |
@@ -289,6 +439,8 @@ The spec and the log are written together, under the server lock.
 
 ## Measured against the quantities
 
-`tests/test_solids.py` compares the wall and slab volumes from `solids.volumes()` with the same lines in `shared/quantities.py`, within 1 percent, on every building starting point, the hand-written L-shape, 48 random valid designs, and after each kind of edit. `tests/test_edits.py` does the same after random edits on random designs.
+`tests/test_solids.py` compares the wall and slab volumes from `solids.volumes()` with the same lines in `shared/quantities.py`, within 1 percent, on every building starting point, the hand-written L-shape, 48 random valid designs, and after each kind of edit. `tests/test_edits.py` does the same after random edits on random designs, and checks the floor band volume against its quantity line. `tests/test_look.py` checks that no look operation moves a wall, slab, plinth, parapet, coping, stair or roof solid, or the bounds.
+
+Against the engine (11 December 2026, a throwaway script, 58 designs: the five building starting points with the L-shape, 24 random designs, and each of those again with bands, a deeper canopy and sunshades, wider steps, a parapet change, a palette and a feature wall): every Blender object, and every material group of the window and door objects, was measured against the matching solids. The largest volume gap was 3.3e-5 of the part (window glass) and the largest bounding box gap 2.1 micrometres; for the new parts, 2.7e-6 (bands), 1.4e-5 (sills), 1.9e-6 (sunshades), 1.0e-6 (canopy) and 1.6e-7 (steps).
 
 One known gap: an opening on an exterior wall that ends less than 115 mm (half the wall) from the wall's end. The rules allow 50 mm. The engine then builds wall cells past the wall's own end, above and below the opening, and the quantities take the whole opening out. Solids follow the engine. On a 10 by 9.5 m single-storey house, a 0.6 m vent 50 mm from the end gives 0.043 cubic metres (0.14 percent) more wall in the model than in the quantities.

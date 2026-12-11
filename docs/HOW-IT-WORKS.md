@@ -23,6 +23,7 @@ shared/              pure Python, no Blender:
   quantities.py        concept quantities, door and window schedule, rough cost, CSV
   solids.py            the building as plain boxes and prisms, the same geometry the engine builds
   edits.py             typed edit operations, the edit log, undo and redo (see docs/EDITS.md)
+  look.py              the look: part colours, ready palettes, the elevation kit sizes and their defaults
   units.py             metres and feet-and-inches
   blender.py           finds Blender on Windows, macOS and Linux
   outputs.py           writes drawings and quantities into a folder

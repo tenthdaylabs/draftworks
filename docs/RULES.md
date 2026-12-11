@@ -45,13 +45,32 @@ Read this first:
 | `coverage`, `fsi` | warn | Only the limits **you type** | None built in. Coverage and FSI (floor space index, also called FAR) limits differ by city, zone, plot size and road width. NBC 2005 Part 3 Table 3 and Table 4 give model values, but local rules replace them. |
 | `setback_*` | error | Building must sit inside the setback lines **you type** | None built in, for the same reason. |
 
+### The look and the elevation kit
+
+Colours are a matter of taste and have no rule beyond their form: a colour must be written `#RRGGBB` (code `colour`, an error). A part name in `finish.colours` must be one the app knows (code `finish`, an error).
+
+The sizes of the elevation kit are kept inside these ranges (code `finish`, an error outside them). None of them comes from a code. They are **rules of thumb** that keep the parts in proportion to a house, chosen for this app.
+
+| Field | Range | Default | Why |
+|---|---|---|---|
+| `finish.sunshade_depth` | 0.2 to 1.2 m | 0.5 m | **Rule of thumb.** Under 0.2 m a sunshade throws almost no shade; over 1.2 m it is a balcony slab, not a sunshade. |
+| `finish.bands.height` | 0.075 to 0.6 m | 0.3 m | **Rule of thumb.** From a thin line to a deep band; deeper than 0.6 m it reads as a wall panel. |
+| `finish.bands.projection` | 0.025 to 0.3 m | 0.075 m | **Rule of thumb.** A band that stands out more than 0.3 m reads as a ledge. |
+| `finish.canopy.depth` | 0.3 to 3.0 m | 1.2 m | **Rule of thumb.** 3 m covers a car's length of porch; a deeper one needs posts, which the model does not have. |
+| `finish.canopy.side_overhang` | 0 to 2.0 m | 0.5 m | **Rule of thumb.** |
+| `finish.steps.tread` | 0.25 to 0.45 m | 0.3 m | 0.25 m is the stair tread minimum used above (NBC 2005 Part 3, 12.18.1.2). 0.45 m is a **rule of thumb** for a long, easy outside step. |
+| `finish.steps.side_overhang` | 0 to 1.5 m | 0.4 m | **Rule of thumb.** |
+| `roof.parapet_height` | 0 to 5 m | 1.0 m | The structure limit the app already had. The guideline `parapet` (1.0 to 1.2 m, NBC 2005 Part 3, 12.11) still warns outside its range; 0 means no parapet and is not warned. |
+
+The defaults are the sizes the engine used before they could be changed, so an older spec builds as it did.
+
 How the app measures:
 
 - Room polygons are drawn on wall centre lines. Areas and widths are checked on the **clear** room, pulled in by half the thickness of each wall the room sits on (115 mm for a 230 mm exterior wall, 57.5 mm for a 115 mm partition). Before version 0.2 the app checked centre-line areas, which overstated every room.
 - Clear height is storey height minus slab thickness. There is no finished floor or false ceiling in the model.
 - A window counts for a room when its centre sits on one of the room's edges.
 
-Errors (the design cannot be built as written): missing or malformed fields, a footprint that crosses itself, storeys that overlap, two walls with the same id, a wall on a storey that does not exist, exterior walls not in loop order, an opening that does not fit its wall, overlapping openings, a stair outside the footprint, a gable roof on a footprint that is not a rectangle, a building that crosses a setback line, and footprints under 2 m or over 200 m across.
+Errors (the design cannot be built as written): missing or malformed fields, a colour not written `#RRGGBB`, an elevation kit size outside its range, a footprint that crosses itself, storeys that overlap, two walls with the same id, a wall on a storey that does not exist, exterior walls not in loop order, an opening that does not fit its wall, overlapping openings, a stair outside the footprint, a gable roof on a footprint that is not a rectangle, a building that crosses a setback line, and footprints under 2 m or over 200 m across.
 
 ## Bridges
 
