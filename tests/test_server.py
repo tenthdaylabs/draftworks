@@ -51,6 +51,10 @@ def test_project_lifecycle(base):
     assert code == 200 and svg.startswith("<svg") and "30' 0\"" in svg
     code, text = call(base, "/api/projects/%s/drawing.dxf?view=GF" % pid, raw=True)
     assert code == 200 and b"AC1009" in text
+    code, svg = call(base, "/api/projects/%s/drawing?view=elevation:front&style=colour&units=ft" % pid)
+    assert code == 200 and "Front elevation, colour" in svg and "feet" in svg
+    code, text = call(base, "/api/projects/%s/drawing.dxf?view=elevation:rear" % pid, raw=True)
+    assert code == 200 and b"A-ELEV-WALL" in text
     code, q = call(base, "/api/projects/%s/quantities" % pid)
     assert code == 200 and q["cost"]["total"] is None
     code, q = call(base, "/api/projects/%s/rates" % pid, "PUT", {"rates": {"brickwork": 5000}})
