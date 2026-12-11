@@ -197,12 +197,25 @@ def ground(radius, z=0.0, material="grass"):
     return finish(bm, "ground", [mat(material)], "ground")
 
 
+# Daylight that keeps the picked colours. A sunlit wall gets about 1.0 of light in all (the sun about three quarters,
+# the sky the rest), so with the Standard view transform it renders close to its own colour; walls turned away from
+# the sun get the sky light only and read as shaded. The sky texture is strongly blue, so it is taken mostly grey,
+# or every wall would turn cool. The sun is a touch warm against the green bounce from the grass.
+# Measured on six wall colours, see CHANGELOG.
+SUN_ENERGY = 2.7
+SUN_COLOUR = (1.0, 0.92, 0.93)
+SKY_SATURATION = 0.2
+SKY_LIGHT = 0.085        # strength of the sky as light on the building
+SKY_SEEN = 0.048         # strength of the sky where the camera sees it (behind the side views): a pale grey, not burnt out
+
+
 def setup_light(sc, sun_az=-35.0, sun_el=38.0):
     w = bpy.data.worlds.new("sky")
     sc.world = w
     w.use_nodes = True
     nt = w.node_tree
     bg = nt.nodes.get("Background")
+    out = nt.nodes.get("World Output")
     sky = nt.nodes.new("ShaderNodeTexSky")
     for t in ("MULTIPLE_SCATTERING", "NISHITA", "HOSEK_WILKIE"):
         try:
@@ -216,10 +229,23 @@ def setup_light(sc, sun_az=-35.0, sun_el=38.0):
         sky.sun_disc = False
     except AttributeError:
         pass
-    nt.links.new(sky.outputs[0], bg.inputs[0])
-    bg.inputs[1].default_value = 0.22
+    grey = nt.nodes.new("ShaderNodeHueSaturation")
+    grey.inputs["Saturation"].default_value = SKY_SATURATION
+    nt.links.new(sky.outputs[0], grey.inputs["Color"])
+    nt.links.new(grey.outputs[0], bg.inputs[0])
+    bg.inputs[1].default_value = SKY_SEEN
+    lit = nt.nodes.new("ShaderNodeBackground")
+    lit.inputs[1].default_value = SKY_LIGHT
+    nt.links.new(grey.outputs[0], lit.inputs[0])
+    path = nt.nodes.new("ShaderNodeLightPath")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
+    nt.links.new(lit.outputs[0], mix.inputs[1])          # every other ray: the sky as light on the building
+    nt.links.new(bg.outputs[0], mix.inputs[2])           # camera rays: the sky as seen behind the building
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
     sd = bpy.data.lights.new("sun", "SUN")
-    sd.energy = 2.2
+    sd.energy = SUN_ENERGY
+    sd.color = SUN_COLOUR
     sd.angle = math.radians(1.5)
     so = bpy.data.objects.new("sun", sd)
     sc.collection.objects.link(so)
@@ -240,12 +266,12 @@ def setup_render(sc, quality, cfg):
         sc.cycles.use_denoising = True
     except Exception:
         pass
-    sc.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in type(sc.view_settings).bl_rna.properties["view_transform"].enum_items] else "Filmic"
-    try:
-        sc.view_settings.look = "AgX - Punchy"
-    except TypeError:
-        pass
+    # Standard: a colour lit by about 1.0 of light comes out as itself. (A tone-mapping view such as Filmic or AgX
+    # bends hue and saturation, so a picked wall colour would not come back as picked.)
+    sc.view_settings.view_transform = "Standard"
+    sc.view_settings.look = "None"
     sc.view_settings.exposure = 0.0
+    sc.view_settings.gamma = 1.0
     device = "CPU"
     note = ""
     sc.cycles.device = "CPU"
