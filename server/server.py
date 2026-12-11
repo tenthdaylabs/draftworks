@@ -24,7 +24,7 @@ sys.path.insert(0, ROOT)
 from shared import assist, blender, drawings, dxf, edits, generate, look, quantities, rules, solids  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 WEB = os.path.join(ROOT, "web")
 PROJECTS = os.path.abspath(os.environ.get("SHEETZERO_PROJECTS") or os.path.join(ROOT, "projects"))
 ARCHIVE = os.path.join(PROJECTS, "_archive")

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0, 11 December 2026
+
+The look of a building. Colours for each part, a feature wall, ready palettes and a small elevation kit, all by hand. AI options: an AI model proposes looks, and may answer only with the same checked edit operations. The four elevation drawings. Renders that match the picked colours. The notes below are in three groups, newest first.
 
 Elevation drawings, render colours that match the picked colours, and fixes to AI options and to edit descriptions.
 
@@ -82,7 +84,7 @@ Changed
 
 Not covered yet
 - Bridges cannot be edited this way, and have no Python solids.
-- The line that describes an edit is always in metres, also when the screen shows feet and inches. (Fixed after 0.4.0, see Unreleased.)
+- The line that describes an edit is always in metres, also when the screen shows feet and inches. (Fixed after 0.4.0, see 0.5.0.)
 - In the live model a door or a window is one plain box. Frames, glass, sills and sunshades are only in the Blender build.
 - The live model was checked in Chrome on Linux at desktop and phone sizes. It has not been tried by hand on Windows, macOS or a real phone yet.
 

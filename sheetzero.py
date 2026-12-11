@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 from shared import blender, generate, quantities, rules  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 
 def load(path):
