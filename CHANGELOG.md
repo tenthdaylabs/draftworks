@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0, 11 December 2026
+
+Buildings can now be edited in a live 3D view, with no Blender build. Every change is one checked edit operation, and every change can be undone.
 
 Added
 - `shared/edits.py`: typed edit operations on a building spec (move a wall, add, move, resize or remove an opening, set a storey height, set an interior wall's thickness). Each edit is refused with a plain reason, or applied with the rule findings it brings. The operations are described as data by `edits.schema()`. See `docs/EDITS.md`.
@@ -13,7 +15,7 @@ Added
 
 Changed
 - The phone layout no longer lets the page header run over the side rail (the page height was fixed to the window).
-- The "Blender not found" note in the side rail is readable again (it was ink on dark green).
+- When Blender is not set up, the side rail now says so as a plain note and says what still works (design, the live 3D model, drawings, quantities and checks). It used to read as a failure. The Build button and the empty Renders and Built model panes say the same.
 - The Design tab's note on hand edits now names the 3D model tab too.
 - The edit log keeps one copy of the current spec and, per entry, only the values that entry changed. At most 200 entries are kept; older ones are dropped and counted. Logs in the first format still load.
 - A duplicated design starts with an empty edit log (it already did; now documented and tested).
@@ -21,6 +23,9 @@ Changed
 
 Not covered yet
 - Bridges cannot be edited this way, and have no Python solids.
+- The line that describes an edit is always in metres, also when the screen shows feet and inches.
+- In the live model a door or a window is one plain box. Frames, glass, sills and sunshades are only in the Blender build.
+- The live model was checked in Chrome on Linux at desktop and phone sizes. It has not been tried by hand on Windows, macOS or a real phone yet.
 
 ## 0.3.0, 10 December 2026
 

@@ -56,7 +56,7 @@ git clone https://github.com/tenthdaylabs/sheetzero.git
 
 (or `sh start_app.sh`). Your browser opens at http://127.0.0.1:8777. Keep the terminal open while you work.
 
-Then press **New design** and pick a starting point. Without Blender you can still design, check, draw, export DXF and see quantities; only the 3D model and renders need it.
+Then press **New design** and pick a starting point. Without Blender you can still design, edit a building in the live 3D model, check, draw, export DXF and see quantities; only the renders and the built model need it.
 
 Starting points: house (ground plus one), single-storey gable house, house on a 30 by 40 ft plot, walk-up block (ground plus three), two-lane girder flyover, steel truss river bridge, cable-stayed bridge.
 
@@ -78,7 +78,7 @@ More renders: [house](docs/img/house_g1-hero.jpg), [its front view](docs/img/hou
 | Tab | What you get |
 |---|---|
 | Design | Size fields and a live drawing. Metres or feet and inches. For buildings, an optional plot with setbacks, road side and your own coverage and FSI limits. Changes save as you make them. |
-| 3D model | Orbit view of the built model. GLB download. |
+| 3D model | Buildings: a live model you can edit, with no build. Built model: orbit view of the Blender build, GLB download. |
 | Renders | Hero, rear or deck, front or side, and top views. Optional turntable video. Blender file download. |
 | Drawings | Floor plan per storey with clear room sizes, site plan, or bridge side elevation. Every sheet has a title block. Download as SVG, or as DXF for CAD programs. |
 | Quantities | Built-up and carpet areas, wall lengths, brickwork, plaster, slab concrete, flooring, parapet, a door and window schedule; for bridges deck, girders, piers, pylons, cables and truss members. CSV download. Type your own unit rates for a rough cost; none are built in. |
