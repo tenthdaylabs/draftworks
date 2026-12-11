@@ -33,7 +33,8 @@ See [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). The short version: `server/` (
 - **Exterior walls are listed in loop order** (each starts where the previous one ended) so corners close without overlap.
 - **No booleans.** Walls with openings are a grid of cells with explicit faces (`core.grid_solid`); slabs likewise (`core.grid_slab`).
 - **`shared/` stays free of `bpy`**, so the server can validate, draw and count without Blender.
-- **The server stays standard library only**, and three.js stays vendored. The app makes no network calls and calls no paid service. A change that would add one needs an issue and a discussion first.
+- **The server stays standard library only**, and three.js stays vendored. The app makes no network calls, except AI options when a person has saved an access key: then the server calls the model service in `config.json`, and nothing else. A change that would add any other call, or another paid service, needs an issue and a discussion first.
+- **The AI model proposes, SheetZero decides.** AI options may only return edit operations from `shared/edits.py`, checked by `check_op` and `apply` like any edit. No test may call the network: use `assist.FakeClient` with recorded answers. `python scripts/evaluate_assist.py` measures a model on `tests/assist_cases.json` and costs money; it prints an estimate first and stops at its cap.
 - **Every number in a rule needs a source in [docs/RULES.md](docs/RULES.md)**, or the label "rule of thumb". Do not present a rule as legal compliance.
 - **No red and no yellow** in the UI, the drawings or the default model colours. `tests/test_palette.py` checks this. Show a failure with ink, a heavy border, a symbol and the word.
 - **Never delete a project.** "Archive" moves it to `projects/_archive`.

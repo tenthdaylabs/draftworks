@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+AI options: type the look you want and an AI model proposes up to three options. The model may answer only with SheetZero's edit operations, and SheetZero's rules check every one before you see it. One option is one entry in the edit log and one undo step. Off until an access key is saved; test credits come from Tenth Day Labs.
+
+Added (AI options)
+- `shared/assist.py`, standard library only: a compact description of the building for the model (no design name), the request with the operation list, a strict answer format, a small client for an OpenAI-style chat completions service (OpenRouter by default) and a recorded-answer client for tests. `propose()` checks and applies each option on copies, with one repair round for refused operations, and returns each option's accepted and refused operations, its spec and its new rule findings. Limits: 500 characters, 3 options, 12 operations an option, 60 seconds, 3000 answer tokens. Look operations only unless geometry is allowed.
+- `edits.apply_many()` (several operations, all or nothing) and `edits.log_apply_many()`, which records one log entry of kind `assist` with the option's title and the model id.
+- Server paths: `GET /api/assist/status`, `POST /api/assist/key`, `POST /api/projects/<id>/assist`, `POST /api/projects/<id>/assist/use`. The access key is kept in `assist.key` (ignored by git), never in `config.json`, and never sent back to the browser. These paths answer only to requests that name this computer. Errors are in plain words by cause: no key, credits used up, busy, no connection, timeout, unreadable answer.
+- `config.json` has an `assist` entry: endpoint, model (google/gemini-3.5-flash-lite), reasoning effort and data collection setting.
+- The Look section of the live model starts with "AI options": a text box, 1 to 3 options, a tick for geometry changes (off), and cards over the model with a small 3D picture each (one camera for all), the changes, anything left out and why, new findings and "Use this option". Without a key it says how to ask for test credits.
+- `tests/assist_cases.json` (44 cases with checks that code can decide), `scripts/evaluate_assist.py` and the report `reports/2026-12-11-assist-evaluation.md`. `docs/AI-OPTIONS.md`.
+
+Changed (AI options)
+- The app makes no network calls unless AI options are turned on with an access key; then only to the model service. README and CONTRIBUTING say so.
+- The edit log shows an "AI option" tag on `assist` entries.
+
 The look of a building can now be set by hand: a colour for each part, a feature wall, eight ready palettes, and a small elevation kit. Every change is a checked edit operation that can be undone. A spec without the new fields builds, draws and counts exactly as before.
 
 Added

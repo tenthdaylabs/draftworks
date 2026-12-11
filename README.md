@@ -4,7 +4,7 @@
 
 **Concept 3D design of buildings and bridges, from a checked spec.** Type a few sizes in the browser. SheetZero checks them against building and road rules, draws dimensioned plans, works out rough quantities, then has Blender build the 3D model and renders. It measures the built model against what you asked for.
 
-By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own computer, with no account and no internet.
+By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own computer, with no account and no internet. The one exception is AI options, which are off until you save an access key: then the app calls the model service, and only that.
 
 SheetZero was called Draftworks until 10 December 2026. The name changed and nothing else did.
 
@@ -112,6 +112,20 @@ The live model is drawn in the building's own colours, the same ones the Blender
 
 Each change is one edit operation, listed in the edit log and undone like any other (see [docs/EDITS.md](docs/EDITS.md#the-look)). Colours and the kit leave the walls, slabs and quantities as they were; floor bands get a quantity line of their own. The Design tab's two colour fields are the same wall and trim colours, and a rebuild from the Design tab keeps the rest of the look.
 
+## AI options
+
+Type the look you want, for example "warm stone walls with a deep green band and a bigger canopy". An AI model (google/gemini-3.5-flash-lite by default) proposes up to three options, and SheetZero checks every change in them with its own rules before you see it.
+
+<img src="docs/img/screen-ai-options.png" alt="Three AI options for a house, side by side over the live model, each with a small 3D picture, the list of changes in SheetZero's words and a Use this option button">
+
+- The model may answer only with SheetZero's own edit operations. It never writes geometry or code. Every operation goes through the same checks as a mouse edit; refused ones are sent back once for a repair, and what is still refused is listed under "Left out" with the reason.
+- Each option shows in 3D, with its changes and any new rule finding. "Use this option" makes it one entry in the edit log; one Undo takes it back.
+- Look only by default. Changes to walls, openings and storey heights need a tick that is off by default.
+- What is sent: the building's sizes and look, and the text you type. Not the design's name, and not your files.
+- AI options need test credits from Tenth Day Labs: write to hello@tenthdaylabs.com.
+
+Measured on 44 test cases on 11 December 2026: 36 of 37 scored cases passed their checks, 7 of 7 impossible or hostile asks gave no change, and no option changed the geometry; about Rs 0.24 and 2.5 seconds a request. Details and limits in [docs/AI-OPTIONS.md](docs/AI-OPTIONS.md).
+
 ## Command line
 
 For people who do not want the browser. It finds Blender the same way the app does.
@@ -135,7 +149,7 @@ All on one Linux machine (2 CPUs, no GPU) with the Blender 5.2.5 Python module (
 - **Bad inputs:** 36 deliberately broken specs (missing fields, text where numbers belong, crossing footprints, overlapping openings, walls out of order, a building bigger than its plot, negative spans and more). The rules stopped all 36, and the engine refused all 36 when run directly.
 - **Quantities against the model:** every build compares the mesh volume of walls and slabs (or the deck) with the quantities worked out in Python. They have to agree within 1 percent. Across the 94 volume checks in that run the largest gap was 0.005 cubic metres (0.0015 percent). The quantity formulas are also tested against hand arithmetic on simple shapes (`tests/test_quantities.py`).
 - **Full builds with renders** (draft quality, 960 x 540, four stills and a GLB, on the CPU): all 7 starting points passed, 75 to 107 seconds each (median 99.8 s). Houses take about 100 s, bridges about 78 s.
-- **Test suite:** 246 tests pass with `bpy` installed (Python 3.13), counted on 11 December 2026. Without Blender the 13 engine tests are skipped. (On 8 December it was 130 tests, and 119 without Blender, on Python 3.10 and 3.13.)
+- **Test suite:** 313 tests pass with `bpy` installed (Python 3.13), counted on 11 December 2026, 67 of them for AI options. No test calls the network. Without Blender the 13 engine tests are skipped. (On 8 December it was 130 tests, and 119 without Blender, on Python 3.10 and 3.13.)
 - **DXF:** every drawing of every starting point is read back with ezdxf and audited with no errors. I have not opened them in AutoCAD or LibreCAD myself.
 - **Browser:** every tab looked at in Chromium at 1920 x 1080 and 1440 x 900, with no console errors.
 - **On GitHub:** since the repository went public on 8 December 2026 the workflow runs on every push. The tests that need no Blender pass on Linux and on Windows for Python 3.10, 3.11, 3.12 and 3.13, and the engine tests and a 20-variant evaluation pass on Linux with `bpy` 5.2.5.
@@ -179,7 +193,7 @@ python -m venv .venv
 
 Engine tests need the `bpy` module (`pip install -r requirements-engine.txt`, Python 3.13) and are skipped without it. See [CONTRIBUTING.md](CONTRIBUTING.md) for the house rules and [CHANGELOG.md](CHANGELOG.md) for what changed.
 
-The app's server uses only the Python standard library. It listens on 127.0.0.1, makes no network calls and calls no paid service. three.js is included in `web/vendor` under its MIT licence.
+The app's server uses only the Python standard library. It listens on 127.0.0.1 and makes no network calls, except when AI options are turned on with an access key: then it calls the model service named in `config.json`, and nothing else. three.js is included in `web/vendor` under its MIT licence.
 
 ## Licence
 

@@ -56,6 +56,20 @@ result = edits.apply(spec, {"op": "move_wall", "wall": "GF_E", "distance": 0.3})
 
 Nothing changes. `element` is the id the message is about.
 
+### Several operations as one: apply_many
+
+```python
+result = edits.apply_many(spec, [{"op": "apply_palette", "palette": "green_stone"}, {"op": "set_bands", "on": True}],
+                          "Stone and deep green")
+```
+
+`apply_many` applies the operations in order, each through `apply`, all or nothing. It never changes `spec`.
+
+- Accepted: `{"ok": true, "title", "ops", "spec", "description", "descriptions", "changed", "issues", "new_issues", "notes"}`. `ops` are the operations as used, `descriptions` one line per operation, `changed` and `notes` gathered over all of them, `new_issues` against the spec before the first one.
+- Refused: `{"ok": false, "error", "index", "op", "refusal"}` for the first operation that was refused; `index` is its place in the list and `error` starts "Change 2 of 3 was refused:". Nothing changes.
+
+AI options use it: one option is one `apply_many` (see [AI-OPTIONS.md](AI-OPTIONS.md)).
+
 ### Refusal or finding
 
 - **Refusal**: the operation cannot be carried out, or the new spec would fail a rule at level `error` that stops drawings, quantities or a build. The one exception is the plot setback rules (next point).
@@ -384,10 +398,11 @@ The log is plain JSON, kept by the server as `projects/<id>/edits.json`:
 - `head` is the one full copy of the spec, as it is at `position`.
 - Each entry keeps only what it changed, in `patch`: the path to each changed value, with its value before (`old`) and after (`new`). A key or list item that did not exist on one side has no `old` or no `new`. Undo puts the `old` values back into `head`, redo the `new` ones, so both give back the earlier spec exactly (the same JSON, key for key and number for number, compared with `stable_dump`). A move of an exterior wall on "House, ground plus one" is about 1.3 KB; the first edit on a spec also writes the opening ids, about 3.5 KB.
 - At most 200 entries are kept (`edits.MAX_ENTRIES`). When a new entry would make 201, the oldest is dropped and `dropped` counts it. Undo stops at the oldest entry still kept. The log view and the 3D model tab say when older entries were dropped.
-- `kind` is `edit` for an operation, or `replace` when the spec was replaced in another way.
+- `kind` is `edit` for an operation, `assist` for an AI option (several operations, one entry, one undo step), or `replace` when the spec was replaced in another way.
+- An `assist` entry's `op` is `{"op": "assist", "title", "model", "ops": [...]}`: the option's title, the model id that proposed it, and the operations as used. Its description reads `AI option "<title>", <n> changes, proposed by <model id>:` followed by the description of each operation.
 - Version 1 logs, written before 11 December 2026, kept the whole spec before and after each entry. They still load: they are turned into version 2 the first time they are read, and written back in version 2 on the next change.
 
-Functions: `new_log()`, `log_apply(log, spec, op)` returns `(log, result)`, `undo(log, spec)`, `redo(log, spec)`, `sync(log, spec)`, `record(...)`, `log_view(log)` (the log without the stored spec and patches, for a screen; it also gives `limit` and `dropped`), `stable_dump(spec)` (the form specs are compared in), `diff(before, after)` and `patch(spec, changes, side)`.
+Functions: `new_log()`, `log_apply(log, spec, op)` returns `(log, result)`, `log_apply_many(log, spec, ops, title, model)` returns `(log, result)` and records one `assist` entry, `undo(log, spec)`, `redo(log, spec)`, `sync(log, spec)`, `record(...)`, `log_view(log)` (the log without the stored spec and patches, for a screen; it also gives `limit` and `dropped`), `stable_dump(spec)` (the form specs are compared in), `diff(before, after)` and `patch(spec, changes, side)`.
 
 `undo` and `redo` refuse when the spec is not the one the log expects. `sync` first records such an outside change as a `replace` entry, so it can be undone like any edit.
 
@@ -432,6 +447,12 @@ Windows and doors are built as the engine builds them: frame pieces (part `frame
 | `POST /api/projects/<id>/undo` | | 200: `{"ok", "description", "entry", "issues", "spec", "log", "model"}`. 400: `{"ok": false, "error": "Nothing to undo.", "log"}`. |
 | `POST /api/projects/<id>/redo` | | The same as undo. |
 | `GET /api/projects/<id>/edits` | | `log_view` of the log. |
+| `GET /api/assist/status` | | `{"key", "ends", "model", "service", "credits_mail", "limits"}`: whether an access key is set and its last four characters, never the key. |
+| `POST /api/assist/key` | `{"key": "..."}`, or `{"key": null}` to remove it | The status. The key is written to `assist.key`, not to `config.json`. 400 for something that is not a key. |
+| `POST /api/projects/<id>/assist` | `{"text", "options": 1 to 3, "geometry": false}` | `{"proposal", "model", "note", "cannot", "options", "dropped", "repaired", "geometry"}`. Each option has `title`, `why`, `accepted` (operation and description), `refused` (operation and reason), `new_issues` and `model` (solids, volumes, bounds, look). Nothing is saved; the options are kept in memory for 30 minutes. Errors: 400 (no key, text empty or over 500 characters, not a building), 402 (credits used up), 429 (busy), 504 (timeout), 502 (no connection, unreadable answer, other service errors), each with `error` in plain words and a `code`. |
+| `POST /api/projects/<id>/assist/use` | `{"proposal", "option"}` | What an edit returns, with one `assist` entry in the log. 400 when the proposal is unknown, too old or for another design, or when an operation no longer fits the design. |
+
+The `assist` paths and the key path answer only when the request's Host, and Origin when sent, name this computer (127.0.0.1, localhost or [::1]); otherwise 403.
 
 The spec and the log are written together, under the server lock.
 
