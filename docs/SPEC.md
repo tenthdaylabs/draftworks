@@ -91,6 +91,7 @@ This is cut down to fit, so it gives one guideline warning (window area: most wi
 
 | Field | Type | Meaning |
 |---|---|---|
+| `id` | text, *optional* | Unique. When left out, the opening's id is `<wall id>.o<n>`, where n counts the openings on that wall in list order, from 1. Edits write these ids in. See [EDITS.md](EDITS.md). |
 | `wall` | text | Wall id. |
 | `offset` | m | From the wall's `start` along the wall to the near edge of the opening. Leave at least 50 mm at each end. |
 | `width`, `height` | m | Clear opening. |

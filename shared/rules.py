@@ -151,6 +151,8 @@ def _structure_building(s, out):
                 _issue(out, "error", "structure", "Opening %s must be a number in metres." % k, where)
         if "sill" in o and not _num(o["sill"], 0, 50):
             _issue(out, "error", "structure", "Opening sill must be zero or more.", where)
+        if "id" in o and (not isinstance(o["id"], str) or not o["id"]):
+            _issue(out, "error", "structure", "An opening id must be a non-empty text.", where)
         f = o.get("fill", {"type": "window"})
         if not isinstance(f, dict) or f.get("type", "window") not in FILLS:
             _issue(out, "error", "structure", "Opening fill type must be one of: %s." % ", ".join(FILLS), where)
@@ -263,6 +265,21 @@ def room_clear_size(spec, r):
     return poly_area(c), min(x1 - x0, y1 - y0)
 
 
+def opening_ids(spec):
+    """One id per opening, in list order: its "id" field if it has one, else <wall id>.o<n>,
+    where n counts the openings on that wall in list order, from 1. Older specs have no ids."""
+    out = []
+    count = {}
+    for o in (spec.get("openings") or []) if isinstance(spec, dict) else []:
+        w = o.get("wall") if isinstance(o, dict) else None
+        count[w] = count.get(w, 0) + 1
+        if isinstance(o, dict) and isinstance(o.get("id"), str) and o["id"]:
+            out.append(o["id"])
+        else:
+            out.append("%s.o%d" % (w, count[w]))
+    return out
+
+
 def opening_centre(w, o):
     L = wall_len(w) or 1.0
     t = (o["offset"] + o["width"] / 2) / L
@@ -333,6 +350,11 @@ def _building(s, out):
                 _issue(out, "error", "wall_loop", "Exterior walls on %s must run in loop order: wall %s ends where %s starts."
                        % (st["name"], w["id"], nxt["id"]), st["name"])
                 break
+    seen = set()
+    for oid in opening_ids(s):
+        if oid in seen:
+            _issue(out, "error", "opening_id", "Two openings share the id %s." % oid, oid)
+        seen.add(oid)
     per_wall = {}
     for i, o in enumerate(s.get("openings", [])):
         w = walls.get(o["wall"])
