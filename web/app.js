@@ -73,10 +73,16 @@ async function loadProjects() {
     h("div", {}, h("b", {}, p.name), h("span", {}, KIND[p.kind] || "")))));
   if (!S.projects.length) nav.append(h("p", { class: "small", style: "padding:6px;color:#C9E2D9" }, "No designs yet. Press New design to start."));
 }
+const NO_BLENDER = "Blender is not set up on this computer, so renders and the built model are off. Everything else works, including the live 3D model.";
 function renderEngine() {
   const b = S.state.blender, e = $("#engine");
-  e.className = "engine" + (b.ok ? "" : " bad");
-  e.replaceChildren(h("b", {}, b.ok ? "Blender ready" : "Blender not found"), h("div", {}, b.label),
+  e.className = "engine";
+  // Blender is only needed for renders and the built model, so a missing Blender is a note, not a failure.
+  const body = b.ok ? [h("b", {}, "Blender ready"), h("div", {}, b.label)]
+    : [h("b", {}, "Blender is not set up"),
+       h("div", {}, "You can design, edit the live 3D model, draw, count and check without it. Blender is only needed for renders and the built model."),
+       h("div", {}, String(b.label || "").replace(/^Blender was not found\.\s*/, ""))];
+  e.replaceChildren(...body,
     ...(b.notes || []).map(n => h("div", {}, n)), h("div", { class: "ver" }, `SheetZero ${S.state.version}. Concept models, not for construction.`));
 }
 
@@ -160,7 +166,7 @@ function render() {
           h("option", { value: "draft" }, "Draft, fast"), h("option", { value: "standard" }, "Standard"), h("option", { value: "final" }, "Final, 1080p"))),
         h("label", { class: "small row", style: "gap:5px" }, h("input", { type: "checkbox", id: "tt" }), "Turntable video"),
         busy ? h("button", { class: "btn", onclick: cancelJob }, "Cancel build")
-             : h("button", { class: "btn primary", disabled: hasErr() || !S.state.blender.ok, id: "buildBtn", title: hasErr() ? "Fix the errors first" : (!S.state.blender.ok ? "Blender was not found" : ""), onclick: build }, "Build in Blender"))),
+             : h("button", { class: "btn primary", disabled: hasErr() || !S.state.blender.ok, id: "buildBtn", title: hasErr() ? "Fix the errors first" : (!S.state.blender.ok ? NO_BLENDER : ""), onclick: build }, "Build in Blender"))),
     h("div", { class: "progress" + (busy ? " on" : ""), id: "prog" }, h("i", { style: `width:${busy ? S.job.pct : 0}%` })),
     h("div", { class: "jobmsg", id: "jobmsg" }, S.job && S.job.project === S.cur.meta.id ? S.job.msg : ""),
     h("div", { class: "tabs", role: "tablist" }, TABS.map(([id, label]) => h("button", { role: "tab", "aria-selected": S.tab === id ? "true" : "false", onclick: () => { S.tab = id; disposeViewer(); render(); } }, label))),
@@ -170,7 +176,7 @@ function render() {
 function updateHeader() {
   $("#chipRow").replaceChildren(KIND[S.cur.meta.kind], issueChip(), buildChip());
   const bb = $("#buildBtn");
-  if (bb) { bb.disabled = hasErr() || !S.state.blender.ok; bb.title = hasErr() ? "Fix the errors first" : ""; }
+  if (bb) { bb.disabled = hasErr() || !S.state.blender.ok; bb.title = hasErr() ? "Fix the errors first" : (!S.state.blender.ok ? NO_BLENDER : ""); }
 }
 
 // ---------------------------------------------------------------- design tab
@@ -278,7 +284,8 @@ async function drawSheet() {
 // ---------------------------------------------------------------- 3D model tab
 function needBuild(p, what) {
   p.append(h("div", { class: "empty" }, h("h2", {}, "Nothing built yet"), h("p", { class: "muted" }, `Build the design in Blender to get ${what}.`),
-    h("button", { class: "btn primary", disabled: !S.state.blender.ok || hasErr(), onclick: build }, "Build in Blender")));
+    S.state.blender.ok ? null : h("p", { class: "muted" }, NO_BLENDER),
+    h("button", { class: "btn primary", disabled: !S.state.blender.ok || hasErr(), title: S.state.blender.ok ? "" : NO_BLENDER, onclick: build }, "Build in Blender")));
 }
 async function paneModel(p) {
   disposeViewer();
