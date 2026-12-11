@@ -2,11 +2,11 @@
 
 # SheetZero
 
+> **Draftworks is now SheetZero.** Same project, same code, a new name since 10 December 2026. The old address, github.com/tenthdaylabs/draftworks, forwards here. If you used it under the old name: the command is now `sheetzero.py`, and the settings are `SHEETZERO_BLENDER`, `SHEETZERO_PROJECTS` and `SHEETZERO_PORT` (the old `DRAFTWORKS_` names still work). To point an old clone at the new address: `git remote set-url origin https://github.com/tenthdaylabs/sheetzero.git`
+
 **Concept 3D design of buildings and bridges, from a checked spec.** Type a few sizes in the browser. SheetZero checks them against building and road rules, draws dimensioned plans and elevations, works out rough quantities, then has Blender build the 3D model and renders. It measures the built model against what you asked for.
 
 By [Tenth Day Labs](https://tenthdaylabs.com). MIT licence. Runs on your own computer, with no account and no internet. The one exception is AI options, which are off until you save an access key: then the app calls the model service, and only that.
-
-SheetZero was called Draftworks until 10 December 2026. The name changed and nothing else did.
 
 > These are **concept models**, for explaining an idea and comparing options. They are not construction drawings, not a structural design and not a sanctioned plan. A real building or bridge needs an architect and a structural engineer, and your city's rules decide what you may build.
 
@@ -164,7 +164,7 @@ All on one Linux machine (2 CPUs, no GPU) with the Blender 5.2.5 Python module (
 - **Bad inputs:** 36 deliberately broken specs (missing fields, text where numbers belong, crossing footprints, overlapping openings, walls out of order, a building bigger than its plot, negative spans and more). The rules stopped all 36, and the engine refused all 36 when run directly.
 - **Quantities against the model:** every build compares the mesh volume of walls and slabs (or the deck) with the quantities worked out in Python. They have to agree within 1 percent. Across the 94 volume checks in that run the largest gap was 0.005 cubic metres (0.0015 percent). The quantity formulas are also tested against hand arithmetic on simple shapes (`tests/test_quantities.py`).
 - **Full builds with renders** (draft quality, 960 x 540, four stills and a GLB, on the CPU): all 7 starting points passed, 75 to 107 seconds each (median 99.8 s). Houses take about 100 s, bridges about 78 s.
-- **Test suite:** 414 tests pass with `bpy` installed (Python 3.13), counted on 11 December 2026 after the elevations, 93 of them for the elevations and 73 for AI options. On Python 3.10 without Blender, 401 pass and the 13 engine tests are skipped. No test calls the network. (On 8 December it was 130 tests, and 119 without Blender.)
+- **Test suite:** 419 tests pass with `bpy` installed (Python 3.13), counted on 11 December 2026 after the elevations, 93 of them for the elevations and 73 for AI options. On Python 3.10 without Blender, 406 pass and the 13 engine tests are skipped. No test calls the network. (On 8 December it was 130 tests, and 119 without Blender.)
 - **Elevations:** every elevation of every building starting point and the L-shaped example, in both styles, looked at as pictures. A test checks hidden parts by brute force: at points along every drawn line, no face that covers the point is nearer than the line.
 - **Render colours:** six wall colours rendered and the sunlit front wall measured against the picked colour, on 11 December 2026: within 10 degrees of hue (9.5 for a near-grey stone, at most 2.3 for the other five) and 0.04 of lightness.
 - **DXF:** every drawing of every starting point, elevations included, is read back with ezdxf and audited with no errors. I have not opened them in AutoCAD or LibreCAD myself.

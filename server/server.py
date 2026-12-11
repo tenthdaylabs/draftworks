@@ -21,12 +21,12 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from shared import assist, blender, drawings, dxf, edits, generate, look, quantities, rules, solids  # noqa: E402
+from shared import assist, blender, drawings, dxf, edits, generate, look, quantities, rules, settings, solids  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
 VERSION = "0.5.0"
 WEB = os.path.join(ROOT, "web")
-PROJECTS = os.path.abspath(os.environ.get("SHEETZERO_PROJECTS") or os.path.join(ROOT, "projects"))
+PROJECTS = os.path.abspath(settings.env("PROJECTS")[0] or os.path.join(ROOT, "projects"))
 ARCHIVE = os.path.join(PROJECTS, "_archive")
 LOCK = threading.RLock()
 MAX_BODY = 5 * 1024 * 1024
@@ -689,7 +689,7 @@ def make_server(port=0):
 
 
 def main():
-    port = int(os.environ.get("SHEETZERO_PORT") or CFG.get("port", 8777))
+    port = int(settings.env("PORT")[0] or CFG.get("port", 8777))
     try:
         srv = make_server(port)
     except OSError as e:

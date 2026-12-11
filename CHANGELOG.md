@@ -4,6 +4,10 @@
 
 The look of a building. Colours for each part, a feature wall, ready palettes and a small elevation kit, all by hand. AI options: an AI model proposes looks, and may answer only with the same checked edit operations. The four elevation drawings. Renders that match the picked colours. The notes below are in three groups, newest first.
 
+The new name
+- Draftworks became SheetZero on 10 December 2026 (version 0.3.0). The README now says so in its first lines, with what changed for someone who used the old name, and the app's side rail says "earlier called Draftworks".
+- Settings made under the old names (`DRAFTWORKS_BLENDER`, `DRAFTWORKS_PROJECTS`, `DRAFTWORKS_PORT`) work again. They had stopped working at 0.3.0. The new names win when both are set (`shared/settings.py`).
+
 Elevation drawings, render colours that match the picked colours, and fixes to AI options and to edit descriptions.
 
 Added (elevations)

@@ -10,6 +10,8 @@ import re
 import shutil
 import sys
 
+from . import settings
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD_PY = os.path.join(ROOT, "engine", "build.py")
 NOT_FOUND = ("Blender was not found. Install Blender 5.2 LTS from blender.org, or put the full path to the "
@@ -53,9 +55,9 @@ def find(cfg=None, python=None):
     cfg = cfg or {}
     notes = []
     tried = []
-    env = os.environ.get("SHEETZERO_BLENDER", "").strip().strip('"')
+    env, env_name = settings.env("BLENDER")
     if env:
-        tried.append(("SHEETZERO_BLENDER", env))
+        tried.append((env_name, env))
     conf = str(cfg.get("blender") or "").strip().strip('"')
     if conf:
         tried.append(("config.json", os.path.expanduser(conf)))
@@ -67,7 +69,7 @@ def find(cfg=None, python=None):
     for how, path in tried:
         if os.path.isfile(path):
             return {"ok": True, "cmd": [path, "-b", "--factory-startup", "-P"], "label": path, "how": how, "notes": notes}
-        if how in ("config.json", "SHEETZERO_BLENDER"):
+        if how in ("config.json", "SHEETZERO_BLENDER", "DRAFTWORKS_BLENDER"):
             notes.append("%s points at %s, which does not exist." % (how, path))
     py = python or sys.executable
     try:

@@ -84,7 +84,7 @@ function renderEngine() {
        h("div", {}, "You can design, edit the live 3D model, draw, count and check without it. Blender is only needed for renders and the built model."),
        h("div", {}, String(b.label || "").replace(/^Blender was not found\.\s*/, ""))];
   e.replaceChildren(...body,
-    ...(b.notes || []).map(n => h("div", {}, n)), h("div", { class: "ver" }, `SheetZero ${S.state.version}. Concept models, not for construction.`));
+    ...(b.notes || []).map(n => h("div", {}, n)), h("div", { class: "ver" }, `SheetZero ${S.state.version}, earlier called Draftworks. Concept models, not for construction.`));
 }
 
 // ---------------------------------------------------------------- new design
