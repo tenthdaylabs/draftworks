@@ -233,6 +233,7 @@ textarea.aitext{width:100%;border:1px solid var(--rule);border-radius:5px;backgr
 .aicard img,.aicard .aipic{display:block;width:100%;height:auto;aspect-ratio:8/5;background:linear-gradient(#DCE7EE,#F2F5F7);border:1px solid var(--rule)}
 .aicard p{margin:0}
 .aicard .aih{font-weight:600;margin-top:4px}
+.aicard .aipart{border-left:3px solid var(--soft);padding-left:7px;font-weight:600}
 .aicard .btn{justify-self:start;margin-top:4px}
 .aichanges{margin:0;padding-left:20px;overflow-wrap:anywhere}
 .aichanges code{font:12px Consolas,"Cascadia Mono",Menlo,monospace}

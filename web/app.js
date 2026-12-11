@@ -745,6 +745,9 @@ function aiResults(A) {
     cards.push(h("div", { class: "aicard" + (used ? " used" : "") },
       A.pics[i] ? h("img", { src: A.pics[i], alt: `3D picture of option ${i + 1}`, width: 480, height: 300 }) : h("div", { class: "aipic" }),
       h("b", {}, `${i + 1}. ${o.title}`), o.why ? h("p", { class: "small" }, o.why) : null,
+      // the model's sentence is not the record: the list of changes is
+      o.refused.length ? h("p", { class: "small aipart" }, "Part of this was left out. The list of changes below is what happens.") : null,
+      R.left_out ? h("p", { class: "small muted aileft" }, h("b", {}, "Not done: "), R.left_out) : null,
       h("p", { class: "small aih" }, `Changes (${o.accepted.length})`),
       h("ol", { class: "small aichanges" }, o.accepted.map(a => h("li", {}, a.description))),
       o.refused.length ? [h("p", { class: "small aih" }, `Left out (${o.refused.length})`),

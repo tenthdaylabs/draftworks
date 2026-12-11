@@ -633,12 +633,13 @@ class H(BaseHTTPRequestHandler):
         except Exception:
             return self.send(500, {"error": "Something went wrong while checking the options. Nothing was changed.", "code": "internal"})
         prid = keep_proposal(pid, spec, res)
-        out = {"proposal": prid, "model": res["model"], "cannot": res["cannot"], "repaired": res["repaired"], "geometry": geometry,
+        out = {"proposal": prid, "model": res["model"], "cannot": res["cannot"], "left_out": res.get("left_out"),
+               "repaired": res["repaired"], "geometry": geometry,
                "note": "Proposed by an AI model (%s). Every change was checked by SheetZero's rules. Concept only." % res["model"],
                "dropped": [{"title": d["title"], "refused": [{"op": r["op"], "reason": r["reason"]} for r in d["refused"]]} for d in res["dropped"]],
                "options": []}
         for o in res["options"]:
-            out["options"].append({"title": o["title"], "why": o["why"],
+            out["options"].append({"title": o["title"], "why": o["why"], "partial": o["partial"],
                                    "accepted": [{"op": a["op"], "description": a["description"]} for a in o["accepted"]],
                                    "refused": [{"op": r["op"], "reason": r["reason"]} for r in o["refused"]],
                                    "new_issues": o["new_issues"], "model": model_of(o["spec"])})

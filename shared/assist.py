@@ -178,12 +178,16 @@ def instruction(n, geometry=False):
         "request, and at most %d operations in the order to apply them.\n"
         "Rules for operations: colours are #RRGGBB. Lengths are metres: change feet and inches to metres (1 ft = 0.3048 m, "
         "1 in = 0.0254 m). Use only the wall ids, part names and palette ids given. \"Front\" means the walls that face front. "
-        "To colour one face on every storey use set_wall_colour with all_storeys true on one wall of that face. Do not set a "
-        "value the building already has: that is refused. A palette changes several colours at once, so put apply_palette first "
-        "and colour changes after it. Set fields that an operation does not take to null.\n"
-        "If the request cannot be met with these operations (for example a new floor, a pool, a curved wall, a balcony, a "
-        "material the colours cannot show, or a change that is not allowed here), give no options and one plain sentence in "
-        "cannot. Otherwise cannot is null.\n\n"
+        "To colour one face on every storey use set_wall_colour with all_storeys true on one wall of that face. Never send an "
+        "operation that changes nothing: a part set to the colour it already shows (see colours), a value or size the building "
+        "already has, or something switched on that is already on. A palette changes several colours at once, so put "
+        "apply_palette first and colour changes after it. Set fields that an operation does not take to null.\n"
+        "If none of the request can be met with these operations (for example a new floor, a pool, a curved wall, a balcony, a "
+        "material the colours cannot show, or a change that is not allowed here), give no options, one plain sentence in "
+        "cannot, and left_out null. If part of it can be met, give options for that part, cannot null, and say in left_out, in "
+        "one plain sentence, what you left out and why (for example: \"Floor bands go at upper floors, and this house has one "
+        "storey.\"). The options then do only the rest of what was asked: if nothing that was asked can be done, answer cannot, and "
+        "do not offer other changes instead. If all of it can be met, cannot and left_out are null.\n\n"
         "Operations:\n%s" % (geo, n, MAX_OPS, operation_list(geometry)))
 
 
@@ -222,8 +226,9 @@ def answer_schema(geometry=False):
     option = {"type": "object", "properties": {"title": {"type": "string"}, "why": {"type": "string"},
                                                 "operations": {"type": "array", "items": op}},
               "required": ["title", "why", "operations"], "additionalProperties": False}
-    return {"type": "object", "properties": {"cannot": {"type": ["string", "null"]}, "options": {"type": "array", "items": option}},
-            "required": ["cannot", "options"], "additionalProperties": False}
+    return {"type": "object", "properties": {"cannot": {"type": ["string", "null"]}, "left_out": {"type": ["string", "null"]},
+                                             "options": {"type": "array", "items": option}},
+            "required": ["cannot", "left_out", "options"], "additionalProperties": False}
 
 
 def messages(spec, text, n, geometry=False):
@@ -334,8 +339,9 @@ def _plain(text, fallback=""):
 
 
 def parse(content):
-    """The model's answer as {"cannot": str or None, "options": [{"title", "why", "operations": [dict]}]}.
-    Raises AssistError("unreadable") when it is not that shape."""
+    """The model's answer as {"cannot": str or None, "left_out": str or None, "options": [{"title", "why", "operations": [dict]}]}.
+    left_out is the model's one sentence on the part of a request it did not do. Raises AssistError("unreadable") when
+    the answer is not that shape."""
     t = content.strip()
     m = re.match(r"^```(?:json)?\s*(.*?)\s*```$", t, re.S)
     if m:
@@ -365,10 +371,14 @@ def parse(content):
         out.append({"title": _plain(title.strip()[:80], "Option %d" % (len(out) + 1)) or "Option %d" % (len(out) + 1),
                     "why": _plain(why.strip()[:300]), "operations": o["operations"]})
     if isinstance(cannot, str) and cannot.strip() and not any(o["operations"] for o in out):
-        return {"cannot": _plain(cannot.strip()[:300], "This cannot be done with SheetZero's changes."), "options": []}
+        return {"cannot": _plain(cannot.strip()[:300], "This cannot be done with SheetZero's changes."), "left_out": None, "options": []}
     if not out:
         raise AssistError("unreadable", "no options and no cannot")
-    return {"cannot": None, "options": out}
+    left = d.get("left_out")
+    if not (isinstance(left, str) and left.strip()) and isinstance(cannot, str) and cannot.strip():
+        left = cannot           # options and a "cannot" together: the cannot is about the part left out
+    left = _plain(left.strip()[:300], "Part of the request cannot be done with SheetZero's changes.") if isinstance(left, str) and left.strip() else None
+    return {"cannot": None, "left_out": left, "options": out}
 
 
 def clean_op(op):
@@ -453,8 +463,9 @@ def check_text(text):
 def propose(spec, text, n, client, geometry=False):
     """Ask the model once, check and apply every option on copies, and repair once if operations were refused.
 
-    Returns {"cannot", "options": [{"title", "why", "accepted", "refused", "spec", "new_issues"}], "model", "calls",
-    "repaired", "usd", "tokens_in", "tokens_out", "seconds"}. An option with no accepted operation is dropped.
+    Returns {"cannot", "left_out", "options": [{"title", "why", "partial", "accepted", "refused", "spec", "new_issues"}],
+    "model", "calls", "repaired", "usd", "tokens_in", "tokens_out", "seconds"}. An option with no accepted operation is
+    dropped. The list of accepted operations is the record of what an option does; "why" and "left_out" are the model's words.
     Raises AssistError for a request that is too long or empty and for failures of the model service."""
     text = check_text(text)
     n = max(1, min(MAX_OPTIONS, int(n)))
@@ -510,11 +521,13 @@ def propose(spec, text, n, client, geometry=False):
                 e.meter = dict(meter)
                 raise
             # the repair failed: the first answer stands
-    out = {"cannot": parsed["cannot"], "options": [], "dropped": [], "model": first.get("model") or getattr(client, "model", ""),
+    out = {"cannot": parsed["cannot"], "left_out": parsed.get("left_out"), "options": [], "dropped": [],
+           "model": first.get("model") or getattr(client, "model", ""),
            "repaired": repaired, **{k: (round(v, 6) if isinstance(v, float) else v) for k, v in meter.items()}}
     for o, t in zip(parsed["options"][:n], tried):
         if t["accepted"]:
-            out["options"].append({"title": o["title"], "why": o["why"], **t})
+            # partial: some of the option's operations were left out, so its reason may claim more than happens
+            out["options"].append({"title": o["title"], "why": o["why"], "partial": bool(t["refused"]), **t})
         else:
             out["dropped"].append({"title": o["title"], "refused": t["refused"]})
     return out
