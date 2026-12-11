@@ -29,7 +29,7 @@ function toast(msg) {
 }
 
 const S = { state: null, projects: [], cur: null, tab: "design", view: null, job: null, build: null, saveTimer: null, viewer: null,
-  units: localStorage.getItem("dw.units") === "ft" ? "ft" : "m", specMode: "edit" };
+  units: localStorage.getItem("dw.units") === "ft" ? "ft" : "m", specMode: "edit", modelMode: "live", ed: null };
 const TABS = [["design", "Design"], ["model", "3D model"], ["renders", "Renders"], ["drawings", "Drawings"], ["quantities", "Quantities"],
   ["checks", "Checks"], ["spec", "Spec"], ["activity", "Activity"]];
 const KIND = { building: "Building", bridge: "Bridge" };
@@ -193,7 +193,7 @@ function paneDesign(p) {
   const spec = S.cur.spec, params = { ...(S.state.defaults[spec.kind] || {}), ...(spec.params || {}) };
   const form = h("form", { class: "form", onsubmit: e => e.preventDefault() });
   form.append(h("div", { class: "row" }, h("span", { class: "small muted" }, "Units"), unitSwitch(() => render())));
-  if (spec.custom) form.append(h("div", { class: "note" }, "This design was edited or pasted in the Spec tab. Changing a field here rebuilds the design from these fields and drops those edits."));
+  if (spec.custom) form.append(h("div", { class: "note" }, "This design was edited in the 3D model tab or the Spec tab, or pasted. Changing a field here rebuilds the design from these fields and drops those edits. Undo on the 3D model tab steps back over that rebuild."));
   const unit = S.units === "ft" ? "" : ", m";
   for (const [legend, fields, hint] of F[spec.kind]) {
     const fs = h("fieldset", {}, h("legend", {}, legend));
@@ -281,10 +281,20 @@ function needBuild(p, what) {
     h("button", { class: "btn primary", disabled: !S.state.blender.ok || hasErr(), onclick: build }, "Build in Blender")));
 }
 async function paneModel(p) {
+  disposeViewer();
+  const isBuilding = S.cur.spec.kind === "building";
+  const modes = isBuilding ? h("div", { class: "seg", role: "group", "aria-label": "Which model" },
+    [["live", "Live model"], ["built", "Built model"]].map(([m, l]) => h("button", { type: "button", "aria-pressed": S.modelMode === m ? "true" : "false",
+      onclick: () => { if (S.modelMode !== m) { S.modelMode = m; disposeViewer(); render(); } } }, l))) : null;
+  if (isBuilding && S.modelMode === "live") return paneLive(p, modes);
   const b = S.cur.builds.find(x => x.files && x.files.glb);
-  if (!b) return needBuild(p, "a 3D model you can orbit");
+  if (!b) {
+    if (modes) p.append(h("div", { class: "row", style: "margin-bottom:10px" }, modes,
+      h("span", { class: "small muted" }, "The built model is the one Blender makes. The live model needs no build.")));
+    return needBuild(p, "a 3D model you can orbit");
+  }
   const box = h("div", { id: "viewer" }, h("div", { class: "hint" }, "Drag to orbit, right-drag to pan, scroll to zoom."));
-  p.append(h("div", { class: "row", style: "margin-bottom:10px" },
+  p.append(h("div", { class: "row", style: "margin-bottom:10px" }, modes,
     h("button", { class: "btn", onclick: () => S.viewer && S.viewer.reset() }, "Reset view"),
     h("a", { class: "btn", href: fileUrl(b, b.files.glb), download: S.cur.meta.name + ".glb" }, "Download GLB"),
     h("span", { class: "small muted" }, b.stats ? `Structure ${b.stats.size.join(" x ")} m, ${b.stats.faces.toLocaleString()} faces. Built ${b.build.replace("-", " ")}.` : "")), box);
@@ -293,7 +303,352 @@ async function paneModel(p) {
     if (S.tab === "model") S.viewer = await openViewer(box, fileUrl(b, b.files.glb));
   } catch (e) { box.append(h("p", { style: "padding:20px" }, "The 3D view could not start: " + e.message)); }
 }
-function disposeViewer() { if (S.viewer) { S.viewer.dispose(); S.viewer = null; } }
+function disposeViewer() { if (S.viewer) { S.viewer.dispose(); S.viewer = null; } if (S.ed) S.ed.editor = null; }
+
+// ---------------------------------------------------------------- live model: edit the building in 3D
+// Every change goes to the server as one edit operation (docs/EDITS.md). Nothing here edits the spec itself.
+async function apiRaw(path, method = "GET", body) {
+  const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json();
+  return { status: r.status, data };
+}
+const mText = v => { const x = Math.round(v * 1000) / 1000; return Math.abs(x * 100 - Math.round(x * 100)) < 1e-6 ? x.toFixed(2) : x.toFixed(3); };
+const showL = v => S.units === "ft" ? fmtFtIn(v) : mText(v) + " m";
+const FILL_NAME = { door: "Door", window: "Window", vent: "Ventilator", arch: "Plain opening" };
+function lenField(name, v, label, attrs = {}) {
+  const shown = S.units === "ft" ? fmtFtIn(v) : mText(v);
+  const input = S.units === "ft"
+    ? h("input", { name, value: shown, "data-shown": shown, "data-orig": v, inputmode: "text", "aria-label": label, ...attrs })
+    : h("input", { type: "number", name, value: shown, step: 0.001, "aria-label": label, ...attrs });
+  input.dataset.kind = "len";
+  return input;
+}
+function lenOf(input) {
+  if (S.units === "ft" && input.value === input.dataset.shown) return Number(input.dataset.orig);
+  const v = readLen(input.value);
+  if (v === null || Number.isNaN(v)) { input.classList.add("badval"); return NaN; }
+  input.classList.remove("badval");
+  return v;
+}
+function edInfo() {
+  const spec = S.cur.spec, ids = openingIds(spec), sel = S.ed.sel;
+  const walls = spec.walls || [];
+  if (!sel) return { spec, ids };
+  if (sel.type === "wall") return { spec, ids, wall: walls.find(w => w.id === sel.element) };
+  if (sel.type === "opening") {
+    const i = ids.indexOf(sel.element), o = i >= 0 ? spec.openings[i] : null;
+    return { spec, ids, opening: o, wall: o && walls.find(w => w.id === o.wall) };
+  }
+  if (sel.type === "storey") return { spec, ids, storey: (spec.storeys || []).find(s => s.name === sel.element) };
+  return { spec, ids };
+}
+let openingIds = null, wallMove = null;
+
+async function paneLive(p, modes) {
+  if (!S.ed || S.ed.project !== S.cur.meta.id) S.ed = { project: S.cur.meta.id, sel: null, last: null, log: null, cut: null, snap: true, editor: null };
+  const E = S.ed;
+  E.sel = null;
+  const unitSeg = h("div", { class: "seg", role: "group", "aria-label": "Units" }, [["m", "m"], ["ft", "ft in"]].map(([u, l]) =>
+    h("button", { type: "button", "aria-pressed": S.units === u ? "true" : "false", title: u === "m" ? "Metres" : "Feet and inches", onclick: ev => {
+      S.units = u; localStorage.setItem("dw.units", u);
+      for (const b of ev.currentTarget.parentElement.children) b.setAttribute("aria-pressed", b === ev.currentTarget ? "true" : "false");
+      edPanel(); edMessage(); $("#edSnapTxt").textContent = snapWords();
+    } }, l)));
+  const storeys = (S.cur.spec.storeys || []).map(s => s.name);
+  const cutSeg = h("div", { class: "seg", role: "group", "aria-label": "Storeys shown" }, [...storeys.map(n => [n, n]), [null, "All"]].map(([n, l]) =>
+    h("button", { type: "button", "aria-pressed": (E.cut || null) === n ? "true" : "false", title: n ? `Show ${n} and the storeys below it. Hide the rest and the roof.` : "Show every storey and the roof", onclick: ev => {
+      E.cut = n;
+      for (const b of ev.currentTarget.parentElement.children) b.setAttribute("aria-pressed", b === ev.currentTarget ? "true" : "false");
+      if (E.editor) E.editor.setCut(n);
+      edPlan();
+    } }, l)));
+  const snapBox = h("label", { class: "small row snap", style: "gap:5px", title: "Hold Shift while dragging to move in 1 mm steps" },
+    h("input", { type: "checkbox", checked: E.snap, id: "edSnap", onchange: ev => { E.snap = ev.target.checked; $("#edSnapTxt").textContent = snapWords(); } }),
+    h("span", { id: "edSnapTxt" }, snapWords()));
+  const box = h("div", { id: "viewer", class: "live" },
+    h("div", { class: "hint" }, "Click or tap a part to pick it. Drag a picked wall, door or window to move it. Drag empty space to orbit."));
+  p.append(
+    h("div", { class: "edbar" }, modes,
+      h("span", { class: "grp" },
+        h("button", { class: "btn", id: "edUndo", disabled: true, onclick: () => edUndo("undo"), title: "Ctrl+Z" }, "Undo"),
+        h("button", { class: "btn", id: "edRedo", disabled: true, onclick: () => edUndo("redo"), title: "Ctrl+Y or Ctrl+Shift+Z" }, "Redo")),
+      h("span", { class: "grp" }, h("span", { class: "small muted" }, "Show"), cutSeg),
+      h("span", { class: "grp" }, unitSeg, snapBox),
+      h("button", { class: "btn", onclick: () => E.editor && E.editor.reset() }, "Reset view")),
+    h("div", { class: "editor" }, h("div", { class: "edview" }, box, h("div", { id: "edmsg", class: "edmsg", hidden: true, role: "status", "aria-live": "polite" })),
+      h("aside", { class: "edpanel", "aria-label": "Selected part" },
+        h("section", { id: "edSel", class: "edsel" }),
+        h("section", { id: "edPlan", class: "edplan" }),
+        h("section", { id: "edLog", class: "edlog" }))));
+  edPanel(); edMessage();
+  let model;
+  try {
+    const mod = await import("./editor.js");
+    openingIds = mod.openingIds; wallMove = mod.wallMove;
+    [model, E.log] = await Promise.all([api(`/api/projects/${S.cur.meta.id}/solids`), api(`/api/projects/${S.cur.meta.id}/edits`)]);
+  } catch (e) {
+    box.replaceChildren(h("div", { class: "empty", style: "margin:40px auto" }, h("h2", {}, "No live model"), h("p", { class: "muted" }, e.message)));
+    return;
+  }
+  if (S.tab !== "model" || !box.isConnected) return;
+  E.model = model;
+  try {
+    const { openEditor } = await import("./editor.js");
+    E.editor = openEditor(box, {
+      units: () => S.units, snap: () => E.snap, keepBuffer: !!window.__keepBuffer,
+      onPick: s => { E.sel = s; edPanel(); edPlan(); },
+      onDragEnd: (op, undoPreview) => edSend(op, undoPreview),
+      dragText: (d, step) => {
+        const free = step < 0.002 ? "  free" : "";
+        if (d.op === "move_wall") return d.distance === 0 ? "0" + free : `${showL(Math.abs(d.distance))} ${d.distance > 0 ? d.words.plus : d.words.minus}${free}`;
+        return `Offset ${showL(d.offset)}  (was ${showL(d.was)})${free}`;
+      },
+    });
+    S.viewer = E.editor;
+    E.editor.setModel(model, S.cur.spec);
+    if (E.cut) E.editor.setCut(E.cut);
+  } catch (e) { box.append(h("p", { style: "padding:20px" }, "The 3D view could not start: " + e.message)); return; }
+  edPanel(); edPlan(); edLog();
+}
+const snapWords = () => S.ed && !S.ed.snap ? "Snap off (1 mm)" : (S.units === "ft" ? "Snap to 1 inch" : "Snap to 50 mm");
+
+function edSelect(s) { S.ed.sel = s; if (S.ed.editor) S.ed.editor.select(s); edPanel(); edPlan(); }
+
+function issueBoxes(issues) {
+  return issues.map(i => h("div", { class: "issue " + i.level }, h("b", {}, (i.level === "error" ? "✕ Error" : "! Guideline") + (i.where ? ": " + i.where : "")), i.msg));
+}
+function edMessage() {
+  const box = $("#edmsg");
+  if (!box) return;
+  const L = S.ed && S.ed.last;
+  if (!L) { box.hidden = true; return; }
+  box.hidden = false;
+  const close = h("button", { class: "x", type: "button", "aria-label": "Close this message", onclick: () => { S.ed.last = null; edMessage(); } }, "✕");
+  if (!L.ok) {
+    box.className = "edmsg refused";
+    box.replaceChildren(close, h("b", {}, "✕ Not changed"), h("p", {}, L.error), h("p", { class: "small" }, "The model is as it was. Nothing was saved."));
+    return;
+  }
+  box.className = "edmsg done";
+  const kids = [close, h("b", {}, "✓ " + L.description)];
+  if (L.notes && L.notes.length) kids.push(h("ul", { class: "small" }, L.notes.map(n => h("li", {}, n))));
+  if (L.changed && L.changed.length > 1) kids.push(h("p", { class: "small changed" }, h("span", { class: "muted" }, `Also changed (${L.changed.length - 1}): `), L.changed.slice(1).join(", ")));
+  if (L.new_issues) {
+    if (L.new_issues.length) kids.push(h("p", { class: "small", style: "margin:6px 0 2px" }, h("b", {}, `New finding${L.new_issues.length > 1 ? "s" : ""} (${L.new_issues.length})`)), ...issueBoxes(L.new_issues));
+    else kids.push(h("p", { class: "small muted", style: "margin:6px 0 0" }, "No new findings."));
+  }
+  box.replaceChildren(...kids);
+}
+async function edAfter(r) {
+  S.cur.spec = r.spec;
+  S.cur.issues = r.issues || [];
+  S.ed.log = r.log;
+  S.ed.model = r.model;
+  if (S.ed.editor && r.model) S.ed.editor.setModel(r.model, r.spec, true);
+  updateHeader();
+  loadProjects();
+}
+async function edSend(op, undoPreview) {
+  let r;
+  try { r = await apiRaw(`/api/projects/${S.cur.meta.id}/edit`, "POST", op); } catch (e) { if (undoPreview) undoPreview(); toast(e.message); return; }
+  const d = r.data;
+  if (r.status !== 200 || !d.ok) {
+    if (undoPreview) undoPreview();
+    S.ed.last = { ok: false, error: d.error || "The server refused the change.", refusal: d.refusal };
+    if (d.log) S.ed.log = d.log;
+  } else {
+    S.ed.last = d;
+    await edAfter(d);
+    if (op.op === "add_opening" && d.changed && d.changed[0]) edSelect({ type: "opening", element: d.changed[0] });
+    else if (op.op === "remove_opening") edSelect(null);
+  }
+  edMessage(); edPanel(); edPlan(); edLog();
+}
+async function edUndo(what) {
+  if (!S.ed) return;
+  const r = await apiRaw(`/api/projects/${S.cur.meta.id}/${what}`, "POST");
+  if (r.status !== 200) { S.ed.last = { ok: false, error: r.data.error }; if (r.data.log) S.ed.log = r.data.log; edMessage(); edLog(); return; }
+  S.ed.last = { ok: true, description: r.data.description };
+  await edAfter(r.data);
+  if (S.ed.sel && S.ed.editor && !S.ed.editor.selected()) S.ed.sel = null;
+  edMessage(); edPanel(); edPlan(); edLog();
+}
+
+// In feet and inches a length is rounded to the inch, as on the Design tab, so the exact metres go beside it.
+function numRow(label, v, metres) {
+  return h("tr", {}, h("th", {}, label), h("td", { class: "num" }, v, S.units === "ft" && metres != null ? h("span", { class: "exact" }, metres) : null));
+}
+const lenRow = (label, v) => numRow(label, showL(v), mText(v) + " m");
+function edPanel() {
+  const box = $("#edSel");
+  if (!box || !S.ed) return;
+  if (!openingIds) { box.replaceChildren(h("h3", {}, "Pick a part"), h("p", { class: "small muted" }, "Loading the model.")); return; }
+  const I = edInfo(), sel = S.ed.sel;
+  const xy = p => S.units === "ft" ? `${fmtFtIn(p[0])}, ${fmtFtIn(p[1])}` : `${mText(p[0])}, ${mText(p[1])}`;
+  const storeyOf = name => (I.spec.storeys || []).find(s => s.name === name);
+  const heightForm = st => {
+    const f = lenField("h", st.height, `Floor to floor height of ${st.name}`);
+    return h("form", { class: "edrow", onsubmit: ev => { ev.preventDefault(); const v = lenOf(f); if (Number.isFinite(v)) edSend({ op: "set_storey_height", storey: st.name, height: v }); } },
+      h("label", {}, `Storey ${st.name}, floor to floor`, f), h("button", { class: "btn" }, "Set"));
+  };
+  if (!sel || (!I.wall && !I.opening && !I.storey)) {
+    const kids = [h("h3", {}, "Pick a part"),
+      h("p", { class: "small muted" }, sel ? `${sel.kind === "stair" ? "Stair" : sel.kind[0].toUpperCase() + sel.kind.slice(1)} ${sel.element}. This part is not edited here. Pick a wall, door, window or floor slab.`
+        : "Click or tap a wall, door, window or floor slab. Escape clears the pick."),
+      h("h3", { style: "margin-top:14px" }, "Storeys")];
+    for (const st of (I.spec.storeys || []).slice().reverse()) kids.push(heightForm(st));
+    box.replaceChildren(...kids);
+    return;
+  }
+  if (I.storey) {
+    const st = I.storey;
+    box.replaceChildren(h("h3", {}, `Floor slab of ${st.name}`), h("p", { class: "small muted" }, "The slab on top of this storey."),
+      h("table", { class: "nums" }, lenRow("Floor level", st.elevation), lenRow("Floor to floor", st.height), lenRow("Slab", st.slab_thickness ?? 0.15),
+        lenRow("Clear height", st.height - (st.slab_thickness ?? 0.15))),
+      heightForm(st));
+    return;
+  }
+  if (I.wall && sel.type === "wall") {
+    const w = I.wall, st = storeyOf(w.storey) || {}, L = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]);
+    const t = w.thickness || (w.type === "ext" ? 0.23 : 0.115);
+    const mv = wallMove(I.spec, w);
+    const ops = I.ids.map((id, i) => [id, I.spec.openings[i]]).filter(([, o]) => o.wall === w.id);
+    const dist = lenField("d", 0.3, "Distance to move");
+    const dir = h("select", { name: "dir", "aria-label": "Which way" }, h("option", { value: "1" }, mv.plus), h("option", { value: "-1" }, mv.minus));
+    const kids = [
+      h("h3", {}, `Wall `, h("code", {}, w.id)),
+      h("p", { class: "small muted" }, `${w.type === "ext" ? "Exterior" : "Interior"} wall on ${w.storey}.` + (w.type === "ext" ? " Moving it moves the whole face, on every storey." : "")),
+      h("table", { class: "nums" }, lenRow("Length", L), lenRow("Thickness", t), lenRow("Height", (st.height ?? 3) - (st.slab_thickness ?? 0.15)),
+        numRow("Start x, y", xy(w.start), `${mText(w.start[0])}, ${mText(w.start[1])} m`), numRow("End x, y", xy(w.end), `${mText(w.end[0])}, ${mText(w.end[1])} m`)),
+      h("form", { class: "edrow", onsubmit: ev => { ev.preventDefault(); const v = lenOf(dist); if (Number.isFinite(v) && v > 0) edSend({ op: "move_wall", wall: w.id, distance: v * Number(dir.value) }); } },
+        h("label", {}, "Move", dist), h("label", {}, "Which way", dir), h("button", { class: "btn" }, "Move")),
+    ];
+    if (!mv.n) kids.push(h("p", { class: "small muted" }, "This exterior wall is not on a footprint edge, so it cannot be moved."));
+    if (w.type !== "ext") {
+      const tf = lenField("t", t, "Thickness");
+      kids.push(h("form", { class: "edrow", onsubmit: ev => { ev.preventDefault(); const v = lenOf(tf); if (Number.isFinite(v)) edSend({ op: "set_wall_thickness", wall: w.id, thickness: v }); } },
+        h("label", {}, "Thickness", tf), h("button", { class: "btn" }, "Set")));
+    }
+    if (st.name) kids.push(heightForm(st));
+    // add a door or a window on this wall
+    const fill = h("select", { name: "fill", "aria-label": "What to add" }, Object.entries(FILL_NAME).map(([k, l]) => h("option", { value: k, selected: k === (S.ed.addFill || "window") }, l)));
+    const dflt = k => k === "door" ? [0.9, 2.1, 0] : k === "vent" ? [0.6, 0.45, 2.1] : k === "arch" ? [1.0, 2.1, 0] : [1.2, 1.2, 0.9];
+    const [dw, dh, ds] = dflt(S.ed.addFill || "window");
+    const fo = lenField("o", Math.max(0.05, Math.round((L - dw) / 2 * 100) / 100), "Offset from the wall start"), fw = lenField("w", dw, "Width"), fh = lenField("h", dh, "Height"), fs = lenField("s", ds, "Sill");
+    fill.addEventListener("change", () => { S.ed.addFill = fill.value; edPanel(); });
+    kids.push(h("details", { class: "edadd", open: !!S.ed.addOpen, ontoggle: ev => { S.ed.addOpen = ev.target.open; } },
+      h("summary", {}, "Add a door or a window"),
+      h("form", { class: "edgrid", onsubmit: ev => {
+        ev.preventDefault();
+        const v = [fo, fw, fh, fs].map(lenOf);
+        if (v.some(x => !Number.isFinite(x))) return;
+        edSend({ op: "add_opening", wall: w.id, offset: v[0], width: v[1], height: v[2], sill: v[3], fill: fill.value });
+      } }, h("label", { class: "full" }, "What", fill), h("label", {}, "Offset from start", fo), h("label", {}, "Width", fw), h("label", {}, "Height", fh), h("label", {}, "Sill", fs),
+        h("button", { class: "btn primary full" }, "Add"))));
+    if (ops.length) kids.push(h("p", { class: "small", style: "margin:10px 0 4px" }, h("b", {}, `Openings on this wall (${ops.length})`)),
+      h("div", { class: "chips" }, ops.map(([id, o]) => h("button", { type: "button", class: "btn quiet", onclick: () => edSelect({ type: "opening", element: id }) },
+        `${FILL_NAME[(o.fill || {}).type || "window"]} ${id}`))));
+    box.replaceChildren(...kids);
+    return;
+  }
+  // an opening
+  const o = I.opening, w = I.wall, st = storeyOf(w.storey) || {};
+  const kind = (o.fill || {}).type || "window";
+  const L = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]);
+  const fo = lenField("o", o.offset, "Offset from the wall start"), fw = lenField("w", o.width, "Width"), fh = lenField("h", o.height, "Height"), fs = lenField("s", o.sill || 0, "Sill", kind === "door" ? { disabled: true, title: "A door starts at the floor" } : {});
+  box.replaceChildren(
+    h("h3", {}, `${(o.fill || {}).main ? "Main door" : FILL_NAME[kind]} `, h("code", {}, sel.element)),
+    h("p", { class: "small muted" }, "On wall ", h("button", { type: "button", class: "link", onclick: () => edSelect({ type: "wall", element: w.id }) }, w.id), `, storey ${w.storey}. Wall length ${showL(L)}.`),
+    h("table", { class: "nums" }, lenRow("Offset from start", o.offset), lenRow("Width", o.width), lenRow("Height", o.height), lenRow("Sill", o.sill || 0),
+      lenRow("Top above floor", (o.sill || 0) + o.height), lenRow("Wall height", (st.height ?? 3) - (st.slab_thickness ?? 0.15))),
+    h("form", { class: "edrow", onsubmit: ev => { ev.preventDefault(); const v = lenOf(fo); if (Number.isFinite(v)) edSend({ op: "move_opening", opening: sel.element, offset: v }); } },
+      h("label", {}, "Offset from start", fo), h("button", { class: "btn" }, "Move")),
+    h("form", { class: "edgrid", onsubmit: ev => {
+      ev.preventDefault();
+      const op = { op: "resize_opening", opening: sel.element };
+      for (const [k, f, old] of [["width", fw, o.width], ["height", fh, o.height], ["sill", fs, o.sill || 0]]) {
+        if (f.disabled) continue;
+        const v = lenOf(f);
+        if (!Number.isFinite(v)) return;
+        if (Math.abs(v - old) >= 0.0005) op[k] = v;
+      }
+      if (Object.keys(op).length > 2) edSend(op); else { S.ed.last = { ok: false, error: "Change a width, height or sill first." }; edMessage(); }
+    } }, h("label", {}, "Width", fw), h("label", {}, "Height", fh), h("label", {}, "Sill", fs), h("button", { class: "btn" }, "Resize")),
+    h("div", { class: "row", style: "margin-top:12px" },
+      h("button", { class: "btn", type: "button", onclick: () => edSend({ op: "remove_opening", opening: sel.element }) }, "Remove this opening")));
+}
+
+function edPlan() {
+  const box = $("#edPlan");
+  if (!box || !S.ed || !S.ed.model) { if (box) box.replaceChildren(); return; }
+  const sel = S.ed.sel, spec = S.cur.spec;
+  const names = (spec.storeys || []).map(s => s.name);
+  let name = sel && sel.storey;
+  if (!name && sel && sel.type === "wall") name = ((spec.walls || []).find(w => w.id === sel.element) || {}).storey;
+  if (!name && sel && sel.type === "opening") { const o = spec.openings[openingIds(spec).indexOf(sel.element)]; name = o && ((spec.walls || []).find(w => w.id === o.wall) || {}).storey; }
+  if (!name && sel && sel.type === "storey") name = sel.element;
+  name = name || S.ed.cut || names[0];
+  const NS = "http://www.w3.org/2000/svg";
+  const sv = (tag, a) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
+  const parts = S.ed.model.solids.filter(s => s.storey === name && ["wall", "door", "window", "stair"].includes(s.kind));
+  const fp = spec.footprint;
+  const xs = fp.map(p => p[0]), ys = fp.map(p => p[1]);
+  const x0 = Math.min(...xs) - 0.6, x1 = Math.max(...xs) + 0.6, y0 = Math.min(...ys) - 1.1, y1 = Math.max(...ys) + 0.6;
+  const svg = sv("svg", { viewBox: `${x0} ${-y1} ${x1 - x0} ${y1 - y0}`, class: "keyplan", role: "img", "aria-label": `Key plan of ${name}` });
+  const order = { stair: 0, wall: 1, window: 2, door: 2 };
+  for (const s of parts.sort((a, b) => order[a.kind] - order[b.kind])) {
+    const on = sel && s.element === sel.element;
+    const fill = on ? "#3DDC97" : { wall: "#E6E9E4", window: "#8DB3C7", door: "#4F6D7A", stair: "#DCE3E8" }[s.kind];
+    const a = { fill, stroke: "#14213D", "stroke-width": on ? 0.09 : 0.025, "data-element": s.element, "data-kind": s.kind };
+    let e;
+    if (s.shape === "box") {
+      if (on) svg.append(sv("rect", { x: s.min[0] - 0.14, y: -s.max[1] - 0.14, width: s.max[0] - s.min[0] + 0.28, height: s.max[1] - s.min[1] + 0.28, fill: "#3DDC97", opacity: 0.55 }));
+      e = sv("rect", { ...a, x: s.min[0], y: -s.max[1], width: s.max[0] - s.min[0], height: s.max[1] - s.min[1] });
+    } else e = sv("polygon", { ...a, points: s.base.map(p => `${p[0]},${-p[1]}`).join(" ") });
+    if (s.kind !== "stair") {
+      e.style.cursor = "pointer";
+      e.addEventListener("click", () => edSelect({ type: s.kind === "wall" ? "wall" : "opening", element: s.element, kind: s.kind, storey: name }));
+    }
+    svg.append(e);
+  }
+  const t = sv("text", { x: (x0 + x1) / 2, y: -y0 - 0.3, "text-anchor": "middle", "font-size": 0.5, fill: "#566078" });
+  t.textContent = "Front";
+  svg.append(t);
+  box.replaceChildren(h("div", { class: "row", style: "justify-content:space-between" }, h("h3", { style: "margin:0" }, `Key plan, ${name}`),
+    h("button", { type: "button", class: "btn quiet", onclick: () => { S.tab = "drawings"; S.view = name; disposeViewer(); render(); } }, "Full plan")), svg,
+    h("p", { class: "small muted", style: "margin:4px 0 0" }, "Walls, doors and windows of this storey. Click one to pick it."));
+}
+
+function edLog() {
+  const box = $("#edLog");
+  if (!box || !S.ed || !S.ed.log) return;
+  const L = S.ed.log;
+  const u = $("#edUndo"), r = $("#edRedo");
+  if (u) u.disabled = !L.can_undo;
+  if (r) r.disabled = !L.can_redo;
+  const tm = t => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const items = L.entries.slice().reverse().map(e => h("li", { class: e.applied ? "on" : "off" },
+    h("span", { class: "tag" }, e.applied ? "✓ Applied" : "↶ Undone"),
+    e.kind === "replace" ? h("span", { class: "tag whole" }, "Whole spec") : null,
+    h("span", { class: "n" }, `#${e.n}`), h("span", { class: "when" }, tm(e.time)),
+    h("div", {}, e.description)));
+  box.replaceChildren(h("h3", {}, "Edit log"),
+    L.entries.length ? h("ol", { class: "log" }, items) : h("p", { class: "small muted" }, "No edits yet. Every change made here is listed, newest first, and can be undone."),
+    ...(L.dropped ? [h("p", { class: "small muted" }, `Only the last ${L.limit} entries are kept. ${L.dropped} older ${L.dropped === 1 ? "one was" : "ones were"} dropped and cannot be undone.`)] : []));
+}
+
+// For browser checks: where a part of the live model is on screen.
+window.sheetzeroLive = { where: id => S.ed && S.ed.editor ? S.ed.editor.screenOf(id) : null,
+  point: p => S.ed && S.ed.editor ? S.ed.editor.pointOnScreen(p) : null };
+document.addEventListener("keydown", ev => {
+  if (S.tab !== "model" || !S.ed || !S.ed.editor) return;
+  const t = ev.target, inField = t && (t.closest("input, textarea, select, [contenteditable]") !== null);
+  if (ev.key === "Escape" && !inField) { if (S.ed.editor.dragging) return; edSelect(null); return; }
+  if (inField || !(ev.ctrlKey || ev.metaKey)) return;
+  const k = ev.key.toLowerCase();
+  if (k === "z" && !ev.shiftKey) { ev.preventDefault(); edUndo("undo"); }
+  else if (k === "y" || (k === "z" && ev.shiftKey)) { ev.preventDefault(); edUndo("redo"); }
+});
 
 // ---------------------------------------------------------------- renders tab
 function paneRenders(p) {
