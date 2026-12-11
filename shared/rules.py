@@ -7,6 +7,7 @@ None of this is legal compliance: local bye-laws differ by city and plot size.
 """
 import math
 
+from . import look
 from .geom import (is_orthogonal, offset_polygon, on_segment, poly_area, poly_bbox,  # noqa: F401
                    simple_polygon)
 
@@ -142,6 +143,8 @@ def _structure_building(s, out):
             _issue(out, "error", "structure", "Wall type must be ext or int.", where)
         if "thickness" in w and not _num(w["thickness"], 0.05, 1.0):
             _issue(out, "error", "structure", "Wall thickness must be from 0.05 to 1.0 m.", where)
+        if "colour" in w and not look.is_colour(w["colour"]):
+            _issue(out, "error", "colour", "Wall colour must be written #RRGGBB, for example #E6E9E4. Got %s." % _shown(w["colour"]), where)
     ops = _list_of_dicts(s, "openings", out)
     for i, o in enumerate(ops or []):
         where = "opening %d" % (i + 1)
@@ -181,6 +184,7 @@ def _structure_building(s, out):
             _issue(out, "error", "structure", "Roof pitch must be from 5 to 60 degrees.", "roof")
         if "overhang" in roof and not _num(roof["overhang"], 0, 3):
             _issue(out, "error", "structure", "Roof overhang must be from 0 to 3 m.", "roof")
+    _structure_finish(s, out)
     if "plot" in s and s["plot"] is not None:
         pl = s["plot"]
         if not isinstance(pl, dict) or not _num(pl.get("width"), 1, 2000) or not _num(pl.get("depth"), 1, 2000):
@@ -197,6 +201,61 @@ def _structure_building(s, out):
             if not isinstance(lim, dict) or any(lim.get(k) is not None and not _num(lim[k], 0, 100000) for k in ("coverage", "fsi")):
                 _issue(out, "error", "structure", "Coverage and FSI limits must be numbers, or left out.", "plot")
     return len(out) == n0
+
+
+def _shown(v):
+    t = repr(v) if not isinstance(v, str) else '"%s"' % v
+    return t if len(t) <= 40 else t[:37] + "..."
+
+
+def _range(out, v, key, label, where):
+    lo, hi = look.LIMITS[key]
+    if not _num(v, lo, hi):
+        _issue(out, "error", "finish", "%s must be a number from %g to %g m." % (label, lo, hi), where)
+
+
+def _structure_finish(s, out):
+    """The look: colours and the elevation kit. Limits are in shared/look.py and docs/RULES.md."""
+    if "finish" not in s or s["finish"] is None:
+        return
+    f = s["finish"]
+    if not isinstance(f, dict):
+        _issue(out, "error", "finish", "\"finish\" must be an object.", "finish")
+        return
+    for k in ("wall", "accent"):
+        if k in f and not look.is_colour(f[k]):
+            _issue(out, "error", "colour", "The %s colour must be written #RRGGBB, for example #E6E9E4. Got %s."
+                   % ("wall" if k == "wall" else "trim (accent)", _shown(f[k])), "finish")
+    c = f.get("colours")
+    if c is not None:
+        if not isinstance(c, dict):
+            _issue(out, "error", "finish", "finish.colours must be an object of part names and colours.", "finish")
+        else:
+            for k, v in c.items():
+                if k not in look.PART or k in look.TOP_KEYS:
+                    _issue(out, "error", "finish", "finish.colours has an unknown part %s. Parts: %s." % (_shown(k), ", ".join(
+                        p for p in look.PART_NAMES if p not in look.TOP_KEYS)), "finish")
+                elif not look.is_colour(v):
+                    _issue(out, "error", "colour", "The colour of %s must be written #RRGGBB, for example #E6E9E4. Got %s."
+                           % (look.PART[k]["label"].lower(), _shown(v)), "finish")
+    if "sunshades" in f and not isinstance(f["sunshades"], bool):
+        _issue(out, "error", "finish", "finish.sunshades must be true or false.", "finish")
+    if "sunshade_depth" in f:
+        _range(out, f["sunshade_depth"], "sunshade_depth", "Sunshade depth", "finish")
+    for key, fields in (("bands", (("height", "band_height", "Band height"), ("projection", "band_projection", "Band projection"))),
+                        ("canopy", (("depth", "canopy_depth", "Canopy depth"), ("side_overhang", "canopy_side_overhang", "Canopy side overhang"))),
+                        ("steps", (("tread", "step_tread", "Step tread"), ("side_overhang", "step_side_overhang", "Step side overhang")))):
+        if key not in f:
+            continue
+        v = f[key]
+        if not isinstance(v, dict):
+            _issue(out, "error", "finish", "finish.%s must be an object." % key, "finish")
+            continue
+        if "on" in v and not isinstance(v["on"], bool):
+            _issue(out, "error", "finish", "finish.%s.on must be true or false." % key, "finish")
+        for k, lk, label in fields:
+            if k in v:
+                _range(out, v[k], lk, label, "finish")
 
 
 def _structure_bridge(s, out):

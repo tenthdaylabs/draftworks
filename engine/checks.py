@@ -71,6 +71,8 @@ def run(spec):
     if spec["kind"] == "building":
         pairs = (("Wall volume, mesh vs quantities", ("wall",), q["walls_m3"]),
                  ("Slab volume, mesh vs quantities", ("slab",), q["slabs_m3"]))
+        if "bands_m3" in q:      # floor bands, only when they are on
+            pairs += (("Floor band volume, mesh vs quantities", ("band",), q["bands_m3"]),)
     else:
         pairs = (("Deck volume, mesh vs quantities", ("deck",), q["deck_m3"]),)
     vols = {}

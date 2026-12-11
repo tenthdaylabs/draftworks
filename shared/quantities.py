@@ -8,6 +8,7 @@ import csv
 import io
 import math
 
+from . import look
 from .geom import grid_area, grid_cells, is_orthogonal, offset_polygon, on_segment, perimeter, poly_area  # noqa: F401
 from .rules import WALL_T, outer_footprint, plot_numbers, room_clear, wall_len, wall_t
 from .drawings import bridge_layout
@@ -181,6 +182,13 @@ def _building(s):
     if ph:
         lines += [_line(g, "parapet_len", "Parapet length", parapet_len, "m", "parapet"),
                   _line(g, "parapet_vol", "Parapet volume (%.2f m thick, %.2f m high)" % (PARAPET_T, ph), parapet_v, "m3")]
+    levels = look.band_levels(s)
+    if levels:
+        b = look.bands(s)
+        g = "Elevation"
+        band_v = band_volume(s) * len(levels)
+        lines.append(_line(g, "band_vol", "Floor bands, %d level%s (%.2f m high, %.3f m proud)"
+                           % (len(levels), "s" if len(levels) > 1 else "", b["height"], b["projection"]), band_v, "m3"))
     pn = plot_numbers(s)
     if pn:
         g = "Plot"
@@ -188,7 +196,15 @@ def _building(s):
                   _line(g, "coverage", "Ground coverage (ground floor built-up over plot area)", pn["coverage_pct"], "%"),
                   _line(g, "fsi", "FSI, floor area ratio (all floors built-up over plot area)", pn["fsi"], "ratio")]
     return {"kind": "building", "lines": lines, "floors": floors, "rooms": rooms_out, "schedule": schedule(s),
-            "check": {"walls_m3": _r(walls_gross), "slabs_m3": _r(slab_total)}}
+            "check": dict({"walls_m3": _r(walls_gross), "slabs_m3": _r(slab_total)},
+                          **({"bands_m3": _r(band_volume(s) * len(levels))} if levels else {}))}
+
+
+def band_volume(s):
+    """Volume of one floor band: a ring outside the outer wall face, as the engine builds it."""
+    b = look.bands(s)
+    ofp = outer_footprint(s)
+    return (poly_area(offset_polygon(ofp, b["projection"])) - poly_area(ofp)) * b["height"]
 
 
 def schedule(s):
