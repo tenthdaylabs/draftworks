@@ -46,7 +46,7 @@ def test_project_lifecycle(base):
     code, d = call(base, "/api/projects", "POST", {"template": "house_30x40"})
     assert code == 200 and d["meta"]["name"] == "House on a 30 by 40 ft plot" and d["issues"] == []
     pid = d["meta"]["id"]
-    assert d["views"] == ["GF", "F1", "site"]
+    assert d["views"] == ["GF", "F1", "elevation:front", "elevation:rear", "elevation:left", "elevation:right", "site"]
     code, svg = call(base, "/api/projects/%s/drawing?view=site&units=ft" % pid)
     assert code == 200 and svg.startswith("<svg") and "30' 0\"" in svg
     code, text = call(base, "/api/projects/%s/drawing.dxf?view=GF" % pid, raw=True)
