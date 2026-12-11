@@ -822,6 +822,11 @@ def _set_colour(s, op, notes):
             desc = "The %s follow the %s again: %s (was %s)." % (_label(part), _label(p["follows"]), new, old)
         else:
             desc = "The %s are back to the default colour: %s (was %s)." % (_label(part), new, old)
+    elif new == old:          # pinned to the colour it already shows: say so, not "#X (was #X)"
+        p = look.PART[part]
+        desc = "Pinned the colour of the %s to %s, the colour they already show, so nothing changes now." % (_label(part), new)
+        if p["follows"]:
+            desc += " They keep it when the %s colour changes." % _label(p["follows"])
     else:
         desc = "Set the colour of the %s to %s (was %s)." % (_label(part), new, old)
     return desc, ["colour:" + part]
@@ -849,6 +854,7 @@ def _set_wall_colour(s, op, notes):
     if not todo:
         raise Refusal("no_change", W["id"], "Wall %s %s." % (W["id"], ("is already %s" % c) if c else "has no colour of its own")
                       if len(walls) == 1 else "Every wall on that face %s." % (("is already %s" % c) if c else "already takes the wall colour"))
+    unseen = c is not None and all(look.wall_colour(s, w) == c for w in todo)      # already shows that colour
     for w in todo:
         if c is None:
             w.pop("colour", None)
@@ -858,6 +864,9 @@ def _set_wall_colour(s, op, notes):
     others = [i for i in ids if i != W["id"]]
     if c is None:
         desc = "Cleared the colour of wall %s: it takes the wall colour %s again." % (W["id"], look.colour(s, "wall"))
+    elif unseen:
+        desc = ("Pinned wall %s to %s, the colour it already shows, so nothing changes now. It keeps it when the wall colour changes."
+                % (W["id"], c))
     else:
         desc = "Set wall %s to %s." % (W["id"], c)
     if others:
