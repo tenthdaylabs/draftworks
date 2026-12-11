@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+Elevation drawings, render colours that match the picked colours, and fixes to AI options and to edit descriptions.
+
+Added (elevations)
+- The four elevations of a building (front, rear, left and right) on the Drawings tab next to the plans, in the export bundle and in the DXF. `shared/elevation.py` works them out from the Python solids: only faces that point at the viewer, coplanar faces of one kind of part joined so a wall shows its outline and its openings, each outline segment clipped exactly against every face in front of it, and lines that lie on top of each other drawn once. The colour style also paints faces far to near.
+- Each sheet: ground line, level marks (ground, plinth top, each floor, roof level, parapet or ridge top), overall width and height (the building's bounds), title block and notes, in metres or feet and inches. Two styles: line (the default, paper and ink) and colour (each part in its colour from the look). Views are named `elevation:front` and so on; the drawing path takes `style=colour`.
+- DXF layers `A-ELEV-WALL`, `A-ELEV-ROOF`, `A-ELEV-TRIM`, `A-ELEV-STEP`, `A-ELEV-OPEN`, `A-ELEV-GRND` and `A-ELEV-LEVEL`, in metres, closed outlines as closed polylines.
+- The export bundle writes each elevation as SVG in both styles (`-colour.svg`) and as DXF.
+- `tests/test_elevations.py`: bounds for every starting point and the L-shape, every outside opening once with its size and level, a brute-force check that no line is drawn through a nearer face, the far wing of the L-shape and the far gable wall hidden, the gable drawn from the right side, styles, units, the bundle and the DXF.
+- Bridges are not covered: a bridge keeps its one side elevation.
+
+Changed (render colours)
+- The Blender render used the Filmic view transform (a check meant to pick AgX always failed) and lit the building mostly with a strongly blue sky, so a wall picked as #E2DFD6 rendered near #C1CBD0. Now: the Standard view transform, a stronger sun with a touch of warmth (2.7, was 2.2), the sky's light taken mostly grey and weaker (0.085), and a plain pale backdrop where the camera sees no ground. Measured on six wall colours on the sunlit front wall of the hero view, before and after: #E2DFD6 to #C1CBD0 and now #E1E0D6; #4A6B5A to #598682 and now #527061; #2D6688 to #4081A8 and now #3C6C8B; #CFD8D2 to #B8C8CF and now #CFD9D2; #3F4C57 to #4F6980 and now #49555E; #8A7FA8 to #8F96BC and now #8C83AA. Hue now within 2.3 degrees (9.5 for the near-grey stone), lightness within 0.035. Every render looks different from before; the engine's acceptance checks are unchanged and pass. No test pinned render colours.
+
+Changed (AI options)
+- A request that is only partly possible gets options for the possible part, and the model says in one sentence (`left_out`) what it left out and why; every card shows it after "Not done:". Before, the whole request came back as "cannot".
+- A card whose option lost any operation says under the reason: "Part of this was left out. The list of changes below is what happens." Options carry `partial`.
+- The model is told never to send an operation that changes nothing, and that when it leaves part of a request out the options do only the rest of what was asked.
+- Three cases for partly possible requests (47 in all) and a `left_out` check in `scripts/evaluate_assist.py`. Run 3 of the evaluation on the default model is in the report, with the numbers that went down.
+
+Changed (edits)
+- A colour set to the colour a part already shows reads as pinned, with no visible change, not as "#X (was #X)".
+- The line that describes an edit is in the project's units: the edit request carries them (`?units=ft`), and `edits.apply`, `apply_many`, `log_apply`, `log_apply_many` and `assist.propose` take `units`. The log keeps the sentence as written.
+- Interior walls move "to the left", "to the right", "towards the front" or "towards the back", as seen from the front, in descriptions and in the panel, where they said "towards +x" or "right (+x)".
+- The live view draws the outline of a wall's or a slab's boxes, not the seams between its cells. In the colour elevations a run of faces in one colour is one path, for the same reason.
+- README pictures retaken: all renders, and every screenshot of the app (not the cover of the demo video, which is a frame of that video). New picture of an elevation on the Drawings tab.
+
 AI options: type the look you want and an AI model proposes up to three options. The model may answer only with SheetZero's edit operations, and SheetZero's rules check every one before you see it. One option is one entry in the edit log and one undo step. Off until an access key is saved; test credits come from Tenth Day Labs.
 
 Added (AI options)
@@ -56,7 +82,7 @@ Changed
 
 Not covered yet
 - Bridges cannot be edited this way, and have no Python solids.
-- The line that describes an edit is always in metres, also when the screen shows feet and inches.
+- The line that describes an edit is always in metres, also when the screen shows feet and inches. (Fixed after 0.4.0, see Unreleased.)
 - In the live model a door or a window is one plain box. Frames, glass, sills and sunshades are only in the Blender build.
 - The live model was checked in Chrome on Linux at desktop and phone sizes. It has not been tried by hand on Windows, macOS or a real phone yet.
 
