@@ -128,3 +128,33 @@ def test_bridge_edits_are_refused(base):
     pid, _ = new_project(base, "flyover")
     code, r = call(base, "/api/projects/%s/edit" % pid, "POST", {"op": "remove_opening", "opening": "x.o1"})
     assert code == 400 and r["refusal"]["code"] == "kind"
+
+
+def test_look_edits_through_the_server(base):
+    pid, spec = new_project(base)
+    code, m = call(base, "/api/projects/%s/solids" % pid)
+    assert code == 200 and m["look"]["parts"][0] == dict(m["look"]["parts"][0], name="wall", colour="#E6E9E4")
+    assert all(s["colour"].startswith("#") and s["part"] for s in m["solids"])
+    code, r = call(base, "/api/projects/%s/edit" % pid, "POST", {"op": "apply_palette", "palette": "teal_concrete"})
+    assert code == 200 and r["ok"] and "Teal and concrete" in r["description"]
+    assert {s["colour"] for s in r["model"]["solids"] if s["kind"] == "slab"} == {"#1F6A66"}
+    assert next(p for p in r["model"]["look"]["palettes"] if p["id"] == "teal_concrete")
+    code, r = call(base, "/api/projects/%s/edit" % pid, "POST", {"op": "set_wall_colour", "wall": "GF_S", "colour": "#4A6B5A", "all_storeys": True})
+    assert code == 200 and r["changed"] == ["GF_S", "F1_S"] and r["model"]["look"]["feature_walls"] == ["F1_S", "GF_S"]
+    code, r = call(base, "/api/projects/%s/edit" % pid, "POST", {"op": "set_bands", "on": True})
+    assert code == 200 and r["model"]["volumes"]["band"] > 0
+    code, r = call(base, "/api/projects/%s/edit" % pid, "POST", {"op": "set_colour", "part": "wall", "colour": "blue"})
+    assert code == 400 and r["refusal"]["code"] == "op" and "#RRGGBB" in r["error"] and r["log"]["position"] == 3
+    code, q = call(base, "/api/projects/%s/quantities" % pid)
+    assert any(ln["key"] == "band_vol" for ln in q["lines"])
+    code, r = call(base, "/api/projects/%s/undo" % pid, "POST")
+    assert code == 200 and r["description"].startswith("Undid: Floor bands on") and "band" not in r["model"]["volumes"]
+    # the spec stays a plain design: a field on the Design tab rebuilds it and keeps the look
+    assert not on_disk(pid, "spec.json").get("custom")
+    params = dict(on_disk(pid, "spec.json")["params"], width=11)
+    code, d = call(base, "/api/projects/%s" % pid, "PUT", {"params": params})
+    s = on_disk(pid, "spec.json")
+    assert code == 200 and s["footprint"][1][0] == 11 and s["finish"]["accent"] == "#1F6A66"
+    assert next(w for w in s["walls"] if w["id"] == "F1_S")["colour"] == "#4A6B5A"
+    code, log = call(base, "/api/projects/%s/edits" % pid)
+    assert log["entries"][-1]["description"] == "Spec replaced"

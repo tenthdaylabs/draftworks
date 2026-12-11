@@ -1,4 +1,5 @@
-"""Brand rule: no red and no yellow anywhere in the UI, the drawings or the default model colours."""
+"""Brand rule: no red and no yellow anywhere in the UI, the drawings, the default model colours or the ready palettes.
+A colour a person picks is their own choice and is not checked."""
 import colorsys
 import os
 import re
@@ -7,7 +8,7 @@ from shared import drawings, generate
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["web/style.css", "web/app.js", "web/index.html", "web/viewer.js", "web/editor.js", "web/brand/favicon.svg", "web/brand/logo.svg",
-         "web/brand/logo-mark.svg", "shared/drawings.py", "shared/generate.py", "engine/core.py"]
+         "web/brand/logo-mark.svg", "shared/drawings.py", "shared/generate.py", "shared/look.py", "engine/core.py"]
 HEX = re.compile(r"(?:#|0x)([0-9A-Fa-f]{6})\b")
 
 
@@ -25,6 +26,16 @@ def test_no_red_or_yellow_in_source():
             for m in HEX.finditer(fh.read()):
                 if warm(m.group(1)):
                     bad.append((f, m.group(0)))
+    assert not bad, bad
+
+
+def test_no_red_or_yellow_in_the_shipped_palettes_and_part_colours():
+    from shared import look
+    found = [p["default"] for p in look.PARTS if p["default"]] + list(look.FIXED.values())
+    for p in look.PALETTES:
+        found += list(p["colours"].values())
+    assert len(found) > 50
+    bad = [c for c in found if warm(c.lstrip("#"))]
     assert not bad, bad
 
 
