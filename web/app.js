@@ -462,7 +462,7 @@ async function edAfter(r) {
 }
 async function edSend(op, undoPreview) {
   let r;
-  try { r = await apiRaw(`/api/projects/${S.cur.meta.id}/edit`, "POST", op); } catch (e) { if (undoPreview) undoPreview(); toast(e.message); return; }
+  try { r = await apiRaw(`/api/projects/${S.cur.meta.id}/edit?units=${S.units}`, "POST", op); } catch (e) { if (undoPreview) undoPreview(); toast(e.message); return; }
   const d = r.data;
   if (r.status !== 200 || !d.ok) {
     if (undoPreview) undoPreview();
@@ -769,7 +769,7 @@ async function aiAsk() {
   A.busy = ctrl; A.err = null; A.res = null; A.pics = []; A.used = null; A.shown = false;
   edPanel(); aiShow();
   try {
-    const r = await fetch(`/api/projects/${S.cur.meta.id}/assist`, { method: "POST", headers: { "Content-Type": "application/json" },
+    const r = await fetch(`/api/projects/${S.cur.meta.id}/assist?units=${S.units}`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: A.text, options: A.n, geometry: A.geometry }), signal: ctrl.signal });
     const d = await r.json();
     if (A.busy !== ctrl) return;
@@ -801,7 +801,7 @@ function aiCancel() {
 async function aiUse(i) {
   const A = S.ed.ai;
   let r;
-  try { r = await apiRaw(`/api/projects/${S.cur.meta.id}/assist/use`, "POST", { proposal: A.res.proposal, option: i }); } catch (e) { toast(e.message); return; }
+  try { r = await apiRaw(`/api/projects/${S.cur.meta.id}/assist/use?units=${S.units}`, "POST", { proposal: A.res.proposal, option: i }); } catch (e) { toast(e.message); return; }
   const d = r.data;
   if (r.status !== 200 || !d.ok) {
     S.ed.last = { ok: false, error: d.error || "The server refused the option." };

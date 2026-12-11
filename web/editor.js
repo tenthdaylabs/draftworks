@@ -52,7 +52,8 @@ export function wallMove(spec, w) {
   let n = [-u[1], u[0]];
   const alongX = Math.abs(n[0]) > Math.abs(n[1]) + 1e-9;
   if ((alongX ? n[0] : n[1]) < 0) n = [-n[0], -n[1]];
-  return alongX ? { n, u, plus: "right (+x)", minus: "left (-x)" } : { n, u, plus: "back (+y)", minus: "front (-y)" };
+  // plain words, as seen standing at the front of the building
+  return alongX ? { n, u, plus: "to the right", minus: "to the left" } : { n, u, plus: "towards the back", minus: "towards the front" };
 }
 
 // ---------------------------------------------------------------- geometry

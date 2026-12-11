@@ -409,7 +409,7 @@ def _issue_key(i):
     return (i["level"], i["code"], i["where"], i["msg"])
 
 
-def try_option(spec, ops, geometry=False):
+def try_option(spec, ops, geometry=False, units="m"):
     """Check and apply one option's operations in order on a copy. Returns accepted (with SheetZero's description),
     refused (with the reason), the resulting spec and the findings that are new compared with spec."""
     allowed = set(allowed_ops(geometry))
@@ -429,7 +429,7 @@ def try_option(spec, ops, geometry=False):
             refused.append({"op": clean, "reason": "Left out: %s changes the building's geometry, and that was not allowed for this request."
                             % clean["op"], "code": "geometry_off"})
             continue
-        res = edits.apply(cur, clean)
+        res = edits.apply(cur, clean, units)
         if not res["ok"]:
             refused.append({"op": clean, "reason": res["error"], "code": res["refusal"]["code"]})
             continue
@@ -460,12 +460,13 @@ def check_text(text):
     return text
 
 
-def propose(spec, text, n, client, geometry=False):
+def propose(spec, text, n, client, geometry=False, units="m"):
     """Ask the model once, check and apply every option on copies, and repair once if operations were refused.
 
     Returns {"cannot", "left_out", "options": [{"title", "why", "partial", "accepted", "refused", "spec", "new_issues"}],
     "model", "calls", "repaired", "usd", "tokens_in", "tokens_out", "seconds"}. An option with no accepted operation is
     dropped. The list of accepted operations is the record of what an option does; "why" and "left_out" are the model's words.
+    units ("m" or "ft") is the unit SheetZero's descriptions of the changes are written in.
     Raises AssistError for a request that is too long or empty and for failures of the model service."""
     text = check_text(text)
     n = max(1, min(MAX_OPTIONS, int(n)))
@@ -490,7 +491,7 @@ def propose(spec, text, n, client, geometry=False):
         return r
 
     def run(parsed):
-        tried = [try_option(spec, o["operations"], geometry) for o in parsed["options"][:n]]
+        tried = [try_option(spec, o["operations"], geometry, units) for o in parsed["options"][:n]]
         return tried, sum(len(t["refused"]) for t in tried)
 
     first = call(msgs)

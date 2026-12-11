@@ -18,12 +18,14 @@ Openings have no id in older specs. opening_ids() gives each one "<wall id>.o<n>
 counts the openings on that wall in list order, from 1. An explicit "id" field wins. Every
 edit writes the ids into the spec it returns, so they stay the same after later edits.
 """
+import contextvars
 import copy
 import json
 import math
 import time
 
 from . import look, rules
+from . import units as U
 from .geom import on_segment, signed_area
 from .rules import FILLS, opening_ids, wall_len
 
@@ -52,8 +54,8 @@ OPERATIONS = [
      "fields": [
          _f("wall", "wall_id", "Id of the wall to move."),
          _f("distance", "length", "Signed distance in metres, square to the wall. Exterior walls: positive moves the wall outward "
-            "(the building grows). Interior walls: positive moves a wall that runs along y towards +x, and a wall that runs along x "
-            "towards +y. Not zero.", unit="m", min=-20.0, max=20.0, not_zero=True)],
+            "(the building grows). Interior walls, as seen from the front: positive moves a wall that runs front to back to the "
+            "right (towards +x), and a wall that runs side to side towards the back (towards +y). Not zero.", unit="m", min=-20.0, max=20.0, not_zero=True)],
      "details": ["An exterior wall moves the whole face of the building: the footprint edge it sits on and every wall on that edge, "
                  "on every storey.",
                  "An interior wall moves on its own storey only.",
@@ -387,6 +389,15 @@ def _m(x):
     return ("%.2f" % x) if abs(x * 100 - round(x * 100)) < 1e-6 else ("%.3f" % x)
 
 
+# The units a description is written in: the project's units, carried by the edit request ("m" or "ft").
+_UNITS = contextvars.ContextVar("edit_units", default="m")
+
+
+def _L(x):
+    """A length for a description or a refusal, with its unit: "0.30 m", or 1' 0" when the project is in feet and inches."""
+    return U.ft_in(x) if _UNITS.get() == "ft" else _m(x) + " m"
+
+
 def _storey(spec, name):
     for s in spec["storeys"]:
         if s["name"] == name:
@@ -419,12 +430,12 @@ def _fit(spec, w, o, oid, skip_index=None):
     H = _clear_height(spec, w)
     a, b = o["offset"], o["offset"] + o["width"]
     if a < EDGE - 1e-9 or b > L - EDGE + 1e-9:
-        raise Refusal("opening_fit", oid, "Opening %s does not fit on wall %s. It would run from %s to %s m along a wall %s m long, "
-                      "and needs 50 mm of wall at each end." % (oid, w["id"], _m(a), _m(b), _m(L)))
+        raise Refusal("opening_fit", oid, "Opening %s does not fit on wall %s. It would run from %s to %s along a wall %s long, "
+                      "and needs 50 mm of wall at each end." % (oid, w["id"], _L(a), _L(b), _L(L)))
     top = o.get("sill", 0) + o["height"]
     if top > H - EDGE + 1e-9:
-        raise Refusal("opening_height", oid, "Opening %s would reach %s m above the floor. Wall %s is %s m high, so openings can reach %s m."
-                      % (oid, _m(top), w["id"], _m(H), _m(H - EDGE)))
+        raise Refusal("opening_height", oid, "Opening %s would reach %s above the floor. Wall %s is %s high, so openings can reach %s."
+                      % (oid, _L(top), w["id"], _L(H), _L(H - EDGE)))
     ids = opening_ids(spec)
     for i, x in enumerate(spec.get("openings", [])):
         if i == skip_index or x.get("wall") != w["id"]:
@@ -469,7 +480,9 @@ def _move_wall(s, op, notes):
             nrm = (-nrm[0], -nrm[1])
         scope = {W["storey"]}
         ax = "x" if abs(nrm[0]) > abs(nrm[1]) + 1e-9 else "y"
-        word = "towards %s%s" % ("+" if d > 0 else "-", ax)
+        # plain words, as seen standing at the front of the building (the y = 0 side)
+        word = {("x", True): "to the right", ("x", False): "to the left",
+                ("y", True): "towards the back", ("y", False): "towards the front"}[(ax, d > 0)]
     ext_len = math.dist(p0, p1)
     sv = (nrm[0] * d, nrm[1] * d)
     q0 = (p0[0] + sv[0], p0[1] + sv[1])                                        # a point on the new line
@@ -530,8 +543,8 @@ def _move_wall(s, op, notes):
             np_ = slide(p)
             for x, xa, xb, _ in wall_guides(p):
                 if math.dist(p, xa) > TOL and math.dist(p, xb) > TOL and not on_segment(np_, xa, xb, TOL):
-                    raise Refusal("wall_detached", w["id"], "Wall %s ends on wall %s. Moved %s m it would no longer meet it."
-                                  % (w["id"], x["id"], _m(abs(d))))
+                    raise Refusal("wall_detached", w["id"], "Wall %s ends on wall %s. Moved %s it would no longer meet it."
+                                  % (w["id"], x["id"], _L(abs(d))))
             moves.append((w, end, p, np_))
     for w, end in stretch:
         p = tuple(w[end])
@@ -544,7 +557,7 @@ def _move_wall(s, op, notes):
         if u_old is not None:
             L = wall_len(w)
             if L < 0.3 or _dot(_unit(w["start"], w["end"]), u_old) <= 0:
-                raise Refusal("wall_too_short", w["id"], "Wall %s would be shorter than 0.3 m." % w["id"])
+                raise Refusal("wall_too_short", w["id"], "Wall %s would be shorter than %s." % (w["id"], _L(0.3)))
             if end == "start":
                 shift[w["id"]] = _dot(_sub(np_, p), u_old)
         if w["id"] not in changed:
@@ -632,7 +645,7 @@ def _move_wall(s, op, notes):
             acc["footprint"] = [round(fx1 - fx0, 3), round(fy1 - fy0, 3)]
             notes.append("acceptance.footprint is now [%s, %s]." % (_m(fx1 - fx0), _m(fy1 - fy0)))
     others = [c for c in changed if c in walls_by_id and c != W["id"] and any(c == w["id"] for w in moving)]
-    desc = "Moved wall %s %s m %s." % (W["id"], _m(abs(d)), word)
+    desc = "Moved wall %s %s %s." % (W["id"], _L(abs(d)), word)
     if others:
         desc += " The same face moved on every storey: %s." % ", ".join(others)
     return desc, changed
@@ -681,19 +694,21 @@ def _add_opening(s, op, notes):
     if note:
         notes.append(note)
     names = {"door": "door", "window": "window", "vent": "ventilator", "arch": "plain opening"}
-    return ("Added a %s%s %s x %s m on wall %s, %s m from its start (id %s)."
-            % ("main " if op.get("main") else "", names[fill], _m(op["width"]), _m(op["height"]), w["id"], _m(op["offset"]), oid)), [oid]
+    size = ("%s x %s" % (U.ft_in(op["width"]), U.ft_in(op["height"]))) if _UNITS.get() == "ft" else \
+        ("%s x %s m" % (_m(op["width"]), _m(op["height"])))
+    return ("Added a %s%s %s on wall %s, %s from its start (id %s)."
+            % ("main " if op.get("main") else "", names[fill], size, w["id"], _L(op["offset"]), oid)), [oid]
 
 
 def _move_opening(s, op, notes):
     i, o = _opening(s, op["opening"])
     w = _wall(s, o["wall"])
     if o["offset"] == op["offset"]:
-        raise Refusal("no_change", op["opening"], "Opening %s is already %s m from the start of wall %s." % (op["opening"], _m(o["offset"]), w["id"]))
+        raise Refusal("no_change", op["opening"], "Opening %s is already %s from the start of wall %s." % (op["opening"], _L(o["offset"]), w["id"]))
     old = o["offset"]
     o["offset"] = op["offset"]
     _fit(s, w, o, op["opening"], skip_index=i)
-    return "Moved opening %s to %s m from the start of wall %s (was %s m)." % (op["opening"], _m(op["offset"]), w["id"], _m(old)), [op["opening"]]
+    return "Moved opening %s to %s from the start of wall %s (was %s)." % (op["opening"], _L(op["offset"]), w["id"], _L(old)), [op["opening"]]
 
 
 def _resize_opening(s, op, notes):
@@ -702,7 +717,7 @@ def _resize_opening(s, op, notes):
     parts = []
     for k in ("width", "height", "sill"):
         if k in op and op[k] != o.get(k, 0):
-            parts.append("%s %s m (was %s m)" % (k, _m(op[k]), _m(o.get(k, 0))))
+            parts.append("%s %s (was %s)" % (k, _L(op[k]), _L(o.get(k, 0))))
             o[k] = op[k]
     if not parts:
         raise Refusal("no_change", op["opening"], "Opening %s already has that size." % op["opening"])
@@ -730,7 +745,7 @@ def _set_storey_height(s, op, notes):
     h = op["height"]
     delta = _r6(h - old)
     if abs(delta) < 0.0005:
-        raise Refusal("no_change", st["name"], "Storey %s is already %s m high." % (st["name"], _m(old)))
+        raise Refusal("no_change", st["name"], "Storey %s is already %s high." % (st["name"], _L(old)))
     st["height"] = h
     changed = [st["name"]]
     above = s["storeys"][s["storeys"].index(st) + 1:]
@@ -747,15 +762,15 @@ def _set_storey_height(s, op, notes):
         if w and w["storey"] == st["name"]:
             top = o.get("sill", 0) + o["height"]
             if top > H - EDGE + 1e-9:
-                raise Refusal("opening_height", ids[i], "Opening %s reaches %s m above the floor. With storey %s at %s m the wall is %s m high, "
-                              "so openings can reach %s m." % (ids[i], _m(top), st["name"], _m(h), _m(H), _m(H - EDGE)))
+                raise Refusal("opening_height", ids[i], "Opening %s reaches %s above the floor. With storey %s at %s the wall is %s high, "
+                              "so openings can reach %s." % (ids[i], _L(top), st["name"], _L(h), _L(H), _L(H - EDGE)))
     acc = s.get("acceptance")
     if isinstance(acc, dict) and _num(acc.get("height")):
         acc["height"] = round(acc["height"] + delta, 3)
         notes.append("acceptance.height is now %s." % _m(acc["height"]))
-    desc = "Set storey %s to %s m floor to floor (was %s m)." % (st["name"], _m(h), _m(old))
+    desc = "Set storey %s to %s floor to floor (was %s)." % (st["name"], _L(h), _L(old))
     if above:
-        desc += " Storeys above moved %s %s m." % ("up" if delta > 0 else "down", _m(abs(delta)))
+        desc += " Storeys above moved %s %s." % ("up" if delta > 0 else "down", _L(abs(delta)))
     return desc, changed
 
 
@@ -766,9 +781,9 @@ def _set_wall_thickness(s, op, notes):
                       "and the slab edges are worked out from that." % w["id"])
     old = rules.wall_t(w)
     if abs(old - op["thickness"]) < 0.0005:
-        raise Refusal("no_change", w["id"], "Wall %s is already %s m thick." % (w["id"], _m(old)))
+        raise Refusal("no_change", w["id"], "Wall %s is already %s thick." % (w["id"], _L(old)))
     w["thickness"] = op["thickness"]
-    return "Set wall %s to %s m thick (was %s m)." % (w["id"], _m(op["thickness"]), _m(old)), [w["id"]]
+    return "Set wall %s to %s thick (was %s)." % (w["id"], _L(op["thickness"]), _L(old)), [w["id"]]
 
 
 # ---------------------------------------------------------------- the look
@@ -906,15 +921,15 @@ def _set_sunshades(s, op, notes):
     on, d = op["on"], op.get("depth", d0)
     f = _finish(s)
     if on == on0 and abs(d - d0) < 0.0005:
-        raise Refusal("no_change", "sunshades", "Sunshades are already %s%s." % (_onoff(on), (", %s m deep" % _m(d)) if on else ""))
+        raise Refusal("no_change", "sunshades", "Sunshades are already %s%s." % (_onoff(on), (", %s deep" % _L(d)) if on else ""))
     f["sunshades"] = on
     if "depth" in op:
         f["sunshade_depth"] = d
     _param(s, "sunshades", on, notes, "Sunshades over windows")
     if on:
-        desc = "Sunshades on, %s m deep (was %s%s)." % (_m(d), _onoff(on0), (", %s m" % _m(d0)) if on0 else "")
+        desc = "Sunshades on, %s deep (was %s%s)." % (_L(d), _onoff(on0), (", %s" % _L(d0)) if on0 else "")
     else:
-        desc = "Sunshades off (was on, %s m deep)." % _m(d0) if on0 else "Sunshades off."
+        desc = "Sunshades off (was on, %s deep)." % _L(d0) if on0 else "Sunshades off."
     return desc, ["sunshades"]
 
 
@@ -927,7 +942,7 @@ def _set_parapet(s, op, notes):
     old = roof.get("parapet_height", 1.0)
     h = op["height"]
     if abs(h - old) < 0.0005:
-        raise Refusal("no_change", "roof", "The parapet is already %s m high." % _m(old))
+        raise Refusal("no_change", "roof", "The parapet is already %s high." % _L(old))
     roof["parapet_height"] = h
     acc = s.get("acceptance")
     if isinstance(acc, dict) and _num(acc.get("height")):
@@ -935,8 +950,8 @@ def _set_parapet(s, op, notes):
         notes.append("acceptance.height is now %s." % _m(acc["height"]))
     _param(s, "parapet", h, notes, "Parapet")
     if h == 0:
-        return "Removed the parapet and its coping (was %s m high)." % _m(old), ["roof"]
-    return "Set the parapet to %s m high (was %s m)." % (_m(h), _m(old) if old else "none"), ["roof"]
+        return "Removed the parapet and its coping (was %s high)." % _L(old), ["roof"]
+    return "Set the parapet to %s high (was %s)." % (_L(h), _L(old) if old else "none"), ["roof"]
 
 
 def _kit(s, key, op, fields, now):
@@ -958,14 +973,14 @@ def _set_bands(s, op, notes):
     old, new = _kit(s, "bands", op, ("on", "height", "projection"), look.bands(s))
     if new is None:
         raise Refusal("no_change", "bands", "Floor bands are already %s%s." % (
-            _onoff(old["on"]), (", %s m high and %s m proud" % (_m(old["height"]), _m(old["projection"]))) if old["on"] else ""))
+            _onoff(old["on"]), (", %s high and %s proud" % (_L(old["height"]), _L(old["projection"]))) if old["on"] else ""))
     n = len(s["storeys"]) - 1
     if new["on"]:
-        desc = "Floor bands on at %d upper floor%s, %s m high and %s m proud of the wall." % (n, "s" if n != 1 else "", _m(new["height"]), _m(new["projection"]))
+        desc = "Floor bands on at %d upper floor%s, %s high and %s proud of the wall." % (n, "s" if n != 1 else "", _L(new["height"]), _L(new["projection"]))
     elif old["on"]:
         desc = "Floor bands off."
     else:
-        desc = "Floor bands stay off. When on they will be %s m high and %s m proud." % (_m(new["height"]), _m(new["projection"]))
+        desc = "Floor bands stay off. When on they will be %s high and %s proud." % (_L(new["height"]), _L(new["projection"]))
     return desc, ["bands"]
 
 
@@ -983,11 +998,11 @@ def _set_canopy(s, op, notes):
     old, new = _kit(s, "canopy", op, ("on", "depth", "side_overhang"), look.canopy(s))
     if new is None:
         raise Refusal("no_change", "canopy", "The canopy is already %s%s." % (
-            _onoff(old["on"]), (", %s m deep and %s m past the door at each side" % (_m(old["depth"]), _m(old["side_overhang"]))) if old["on"] else ""))
+            _onoff(old["on"]), (", %s deep and %s past the door at each side" % (_L(old["depth"]), _L(old["side_overhang"]))) if old["on"] else ""))
     if new["on"]:
-        desc = "Door canopy on, %s m deep and %s m past the door at each side (was %s%s)." % (
-            _m(new["depth"]), _m(new["side_overhang"]), _onoff(old["on"]),
-            (", %s m and %s m" % (_m(old["depth"]), _m(old["side_overhang"]))) if old["on"] else "")
+        desc = "Door canopy on, %s deep and %s past the door at each side (was %s%s)." % (
+            _L(new["depth"]), _L(new["side_overhang"]), _onoff(old["on"]),
+            (", %s and %s" % (_L(old["depth"]), _L(old["side_overhang"]))) if old["on"] else "")
     else:
         desc = "Door canopy off."
     return desc, ["canopy"]
@@ -997,10 +1012,10 @@ def _set_steps(s, op, notes):
     _main_door(s)
     old, new = _kit(s, "steps", op, ("tread", "side_overhang"), look.steps(s))
     if new is None:
-        raise Refusal("no_change", "steps", "The entrance steps already have a %s m tread and run %s m past the door at each side."
-                      % (_m(old["tread"]), _m(old["side_overhang"])))
-    return ("Entrance steps: %s m tread, %s m past the door at each side (was %s m and %s m)."
-            % (_m(new["tread"]), _m(new["side_overhang"]), _m(old["tread"]), _m(old["side_overhang"]))), ["steps"]
+        raise Refusal("no_change", "steps", "The entrance steps already have a %s tread and run %s past the door at each side."
+                      % (_L(old["tread"]), _L(old["side_overhang"])))
+    return ("Entrance steps: %s tread, %s past the door at each side (was %s and %s)."
+            % (_L(new["tread"]), _L(new["side_overhang"]), _L(old["tread"]), _L(old["side_overhang"]))), ["steps"]
 
 
 HANDLERS = {"move_wall": _move_wall, "add_opening": _add_opening, "move_opening": _move_opening,
@@ -1030,12 +1045,21 @@ def _precheck(spec):
             raise Refusal("spec", i["where"], "Fix the errors in the spec first: %s" % i["msg"])
 
 
-def apply(spec, op):
-    """Apply one operation. Never changes spec.
+def apply(spec, op, units="m"):
+    """Apply one operation. Never changes spec. units ("m" or "ft") is the unit the description and any refusal are
+    written in; the operation itself is always in metres.
 
     Accepted: {"ok": true, "op", "spec", "description", "changed", "issues", "new_issues", "notes"}
     Refused:  {"ok": false, "op", "error", "refusal": {"code", "element", "msg"}}
     """
+    token = _UNITS.set("ft" if units == "ft" else "m")
+    try:
+        return _apply(spec, op)
+    finally:
+        _UNITS.reset(token)
+
+
+def _apply(spec, op):
     try:
         clean = check_op(op)
         _precheck(spec)
@@ -1068,7 +1092,7 @@ def apply(spec, op):
         return {"ok": False, "op": op, "error": r.msg, "refusal": {"code": r.code, "element": r.element, "msg": r.msg}}
 
 
-def apply_many(spec, ops, title):
+def apply_many(spec, ops, title, units="m"):
     """Apply several operations in order, all or nothing. Never changes spec. Used for an AI option: one title, one result.
 
     Accepted: {"ok": true, "title", "ops", "spec", "description", "descriptions", "changed", "issues", "new_issues", "notes"}
@@ -1080,7 +1104,7 @@ def apply_many(spec, ops, title):
     cur = spec
     done, descs, changed, notes = [], [], [], []
     for k, op in enumerate(ops):
-        res = apply(cur, op)
+        res = apply(cur, op, units)
         if not res["ok"]:
             return {"ok": False, "error": "Change %d of %d was refused: %s" % (k + 1, len(ops), res["error"]), "index": k, "op": op,
                     "refusal": res["refusal"]}
@@ -1252,21 +1276,22 @@ def sync(log, spec, description="Spec changed outside the edit log"):
     return record(log, expected(log), spec, "replace", description)
 
 
-def log_apply(log, spec, op):
-    """Apply an operation and record it. Returns (log, result). A refusal leaves the log as it was."""
+def log_apply(log, spec, op, units="m"):
+    """Apply an operation and record it. Returns (log, result). A refusal leaves the log as it was. The log keeps the
+    description as it was written, in the units of the request."""
     log = sync(log, spec)
-    res = apply(spec, op)
+    res = apply(spec, op, units)
     if res["ok"]:
         log = record(log, spec, res["spec"], "edit", res["description"], res["op"], res["changed"])
     return log, res
 
 
-def log_apply_many(log, spec, ops, title, model):
+def log_apply_many(log, spec, ops, title, model, units="m"):
     """Apply an AI option (several operations, all or nothing) and record it as ONE entry of kind "assist", so one undo
     takes the whole option back. The entry's op is {"op": "assist", "title", "model", "ops"}. Returns (log, result).
     A refusal leaves the log as it was."""
     log = sync(log, spec)
-    res = apply_many(spec, ops, title)
+    res = apply_many(spec, ops, title, units)
     if res["ok"]:
         n = len(res["ops"])
         desc = "AI option \"%s\", %d change%s, proposed by %s: %s" % (title, n, "" if n == 1 else "s", model, " ".join(res["descriptions"]))

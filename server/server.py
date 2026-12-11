@@ -514,11 +514,11 @@ class H(BaseHTTPRequestHandler):
         if tail == "edits" and method == "GET" and parts[4:] == ["schema"]:
             return self.send(200, edits.schema())
         if tail in ("edit", "undo", "redo") and method == "POST":
-            return self.edit(pid, d, tail)
+            return self.edit(pid, d, tail, units)
         if tail == "assist" and method == "POST" and parts[4:] in ([], ["use"]):
             if not self.local():
                 return self.send(403, {"error": "AI options answer only to this computer."})
-            return self.assist_use(pid, d) if parts[4:] == ["use"] else self.assist(pid, spec)
+            return self.assist_use(pid, d, units) if parts[4:] == ["use"] else self.assist(pid, spec, units)
         if tail == "rates" and method == "PUT":
             b = self.body().get("rates") or {}
             clean = {}
@@ -549,14 +549,15 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         self.send(404, {"error": "Not found"})
 
-    def edit(self, pid, d, what):
-        """Apply one edit operation, or undo or redo, under the lock. The spec and the log file are written together."""
+    def edit(self, pid, d, what, units="m"):
+        """Apply one edit operation, or undo or redo, under the lock. The spec and the log file are written together.
+        units (from ?units=) is the unit the description is written in."""
         op = self.body() if what == "edit" else None
         with LOCK:
             spec = read_json(os.path.join(d, "spec.json"), {})
             log = edits.sync(read_log(pid), spec)
             if what == "edit":
-                log, res = edits.log_apply(log, spec, op)
+                log, res = edits.log_apply(log, spec, op, units)
                 if not res["ok"]:
                     if edits.stable_dump(log) != edits.stable_dump(read_log(pid)):
                         write_json(log_path(pid), log)
@@ -610,7 +611,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, assist_status())
         return self.send(404, {"error": "Not found"})
 
-    def assist(self, pid, spec):
+    def assist(self, pid, spec, units="m"):
         """Ask the model for options. Nothing is saved: the options are kept in memory for a short time."""
         try:
             b = self.body()
@@ -627,7 +628,7 @@ class H(BaseHTTPRequestHandler):
                 edits._precheck(spec)
             except edits.Refusal as r:
                 return self.send(400, {"error": r.msg, "code": "spec"})
-            res = assist.propose(spec, text, n, make_client(key), geometry=geometry)
+            res = assist.propose(spec, text, n, make_client(key), geometry=geometry, units=units)
         except assist.AssistError as e:
             return self.send(ASSIST_STATUS.get(e.code, 502), {"error": e.msg, "code": e.code})
         except Exception:
@@ -645,7 +646,7 @@ class H(BaseHTTPRequestHandler):
                                    "new_issues": o["new_issues"], "model": model_of(o["spec"])})
         return self.send(200, out)
 
-    def assist_use(self, pid, d):
+    def assist_use(self, pid, d, units="m"):
         """Apply one option of a proposal through the edit log: one entry of kind "assist", one undo step."""
         b = self.body()
         pr = PROPOSALS.get(str(b.get("proposal") or ""))
@@ -658,7 +659,7 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             spec = read_json(os.path.join(d, "spec.json"), {})
             log = edits.sync(read_log(pid), spec)
-            log, res = edits.log_apply_many(log, spec, o["ops"], o["title"], pr["model"])
+            log, res = edits.log_apply_many(log, spec, o["ops"], o["title"], pr["model"], units)
             if not res["ok"]:
                 return self.send(400, {"ok": False, "error": res["error"] + " The design changed after these options were made. Ask again.",
                                        "log": edits.log_view(log)})
