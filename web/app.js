@@ -1,4 +1,5 @@
-// SheetZero UI. Plain ES modules, no build step, no network calls beyond the local server.
+// SheetZero UI. Plain ES modules, no build step, no network calls beyond the local server. (AI options go through the
+// local server too: the browser never talks to the model service.)
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -382,12 +383,13 @@ async function paneLive(p, modes) {
       h("span", { class: "grp" }, h("span", { class: "small muted" }, "Show"), cutSeg),
       h("span", { class: "grp" }, unitSeg, snapBox),
       h("button", { class: "btn", onclick: () => E.editor && E.editor.reset() }, "Reset view")),
-    h("div", { class: "editor" }, h("div", { class: "edview" }, box, h("div", { id: "edmsg", class: "edmsg", hidden: true, role: "status", "aria-live": "polite" })),
+    h("div", { class: "editor" }, h("div", { class: "edview" }, box, h("div", { id: "edmsg", class: "edmsg", hidden: true, role: "status", "aria-live": "polite" }),
+      h("section", { id: "aiBox", class: "aibox", hidden: true, "aria-label": "AI options" })),
       h("aside", { class: "edpanel", "aria-label": "Selected part" },
         h("section", { id: "edSel", class: "edsel" }),
         h("section", { id: "edPlan", class: "edplan" }),
         h("section", { id: "edLog", class: "edlog" }))));
-  edPanel(); edMessage();
+  edPanel(); edMessage(); aiShow();
   let model;
   try {
     const mod = await import("./editor.js");
@@ -476,6 +478,7 @@ async function edUndo(what) {
   const r = await apiRaw(`/api/projects/${S.cur.meta.id}/${what}`, "POST");
   if (r.status !== 200) { S.ed.last = { ok: false, error: r.data.error }; if (r.data.log) S.ed.log = r.data.log; edMessage(); edLog(); return; }
   S.ed.last = { ok: true, description: r.data.description };
+  if (S.ed.ai) S.ed.ai.used = null;
   await edAfter(r.data);
   if (S.ed.sel && S.ed.editor && !S.ed.editor.selected()) S.ed.sel = null;
   edMessage(); edPanel(); edPlan(); edLog();
@@ -664,9 +667,146 @@ function lookPanel() {
   const feat = L.feature_walls.length ? h("p", { class: "small muted" }, `Feature walls: ${L.feature_walls.join(", ")}. Pick a wall to change or clear its colour.`)
     : h("p", { class: "small muted" }, "Pick an outside wall to give it its own colour.");
   return [h("h3", { style: "margin-top:16px" }, "Look"),
+    aiPanel(),
     lookGroup("pal", "Ready palettes", true, pals),
     lookGroup("col", "Colours of each part", false, rows, feat),
     lookGroup("kit", "Elevation", false, ...kit)];
+}
+// ---------------------------------------------------------------- AI options: the model proposes, SheetZero's rules decide
+// The browser talks only to the local server. The server asks the model, checks every operation and sends back up to
+// three options, each with its solids. "Use this option" applies one through the edit log as one undoable entry.
+const MAIL = "hello@tenthdaylabs.com";
+const mailLink = () => h("a", { href: `mailto:${MAIL}?subject=${encodeURIComponent("SheetZero test credits")}` }, MAIL);
+function opWords(op) {
+  if (!op || typeof op !== "object") return String(op);
+  const rest = Object.entries(op).filter(([k]) => k !== "op").map(([k, v]) => `${k} ${v === null ? "default" : v}`);
+  return `${op.op || "unknown"}${rest.length ? " (" + rest.join(", ") + ")" : ""}`;
+}
+function keyForm() {
+  const f = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste the access key", "aria-label": "Access key" });
+  return h("form", { class: "edrow", onsubmit: async ev => {
+    ev.preventDefault();
+    try { S.assist = await api("/api/assist/key", "POST", { key: f.value.trim() }); f.value = ""; toast("Access key saved on this computer."); }
+    catch (e) { toast(e.message); }
+    edPanel();
+  } }, h("label", {}, "Access key", f), h("button", { class: "btn" }, "Save"));
+}
+function aiPanel() {
+  const A = S.ed.ai = S.ed.ai || { text: "", n: 3, geometry: false, res: null, err: null, busy: null, pics: [], used: null };
+  const st = S.assist;
+  const what = h("p", { class: "small muted aiwhat" }, h("b", {}, "What is sent: "),
+    `the building's sizes and look, and the text you type, go to the model service (${(st && st.service) || "openrouter.ai"}). The design's name and your files do not.`);
+  if (!st || !st.key) {
+    return lookGroup("ai", "AI options", true,
+      h("p", { class: "small" }, "AI options need test credits from Tenth Day Labs. Write to ", mailLink(), " and paste the access key you get here."),
+      keyForm(), what,
+      h("p", { class: "small muted" }, "Everything else here works without a key and without the internet."));
+  }
+  const ta = h("textarea", { class: "aitext", rows: 3, maxlength: st.limits.text, placeholder: "For example: warm stone walls with a deep green band and a bigger canopy",
+    "aria-label": "Describe the look", oninput: ev => { A.text = ev.target.value; count.textContent = `${A.text.length} / ${st.limits.text}`; } });
+  ta.value = A.text;
+  const count = h("span", { class: "small muted" }, `${A.text.length} / ${st.limits.text}`);
+  const n = h("select", { "aria-label": "How many options", onchange: ev => { A.n = +ev.target.value; } },
+    [1, 2, 3].map(k => h("option", { value: k, selected: A.n === k }, `${k} option${k > 1 ? "s" : ""}`)));
+  const geo = h("label", { class: "small aigeo" }, h("input", { type: "checkbox", checked: A.geometry, onchange: ev => { A.geometry = ev.target.checked; } }),
+    "Also allow changes to walls, openings and storey heights");
+  const kids = [h("p", { class: "small muted", style: "margin:6px 0 4px" }, `Describe the look you want. An AI model (${st.model}) proposes options; SheetZero checks every change with its rules.`),
+    h("form", { class: "aiform", onsubmit: ev => { ev.preventDefault(); aiAsk(); } },
+      h("label", { class: "small" }, "Describe the look", ta), h("div", { class: "row aibar" }, n, count),
+      geo,
+      A.busy ? h("div", { class: "row aibar" }, h("span", { class: "aiwait", role: "status" }, "Asking the model"), h("button", { type: "button", class: "btn", onclick: aiCancel }, "Cancel"))
+        : h("button", { class: "btn primary" }, "Ask for options"))];
+  if (A.err) kids.push(h("div", { class: "issue error", role: "alert" }, h("b", {}, "✕ No options"), A.err));
+  if (A.res) kids.push(h("p", { class: "small" }, A.res.cannot ? "The model answered that this cannot be done here. " :
+    `${A.res.options.length} option${A.res.options.length === 1 ? "" : "s"} ready. `,
+    h("button", { type: "button", class: "link", onclick: () => { A.shown = true; aiShow(); edPanel(); } }, A.shown ? "Shown over the model" : "Show them")));
+  kids.push(what, h("p", { class: "small muted aikey" }, `Access key set, ends with ${st.ends}. `,
+    h("button", { type: "button", class: "link", onclick: async () => { S.assist = await api("/api/assist/key", "POST", { key: null }); edPanel(); } }, "Remove key")));
+  return lookGroup("ai", "AI options", true, ...kids);
+}
+function aiShow() {
+  const box = $("#aiBox");
+  if (!box) return;
+  const A = S.ed && S.ed.ai;
+  if (!A || !A.res || !A.shown) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  const close = h("button", { class: "x", type: "button", "aria-label": "Close the options", onclick: () => { A.shown = false; aiShow(); edPanel(); } }, "✕");
+  box.replaceChildren(close, h("h3", {}, A.res.cannot ? "No options" : `AI options for: ${A.asked}`), ...aiResults(A));
+}
+function aiResults(A) {
+  const R = A.res, out = [h("p", { class: "small ainote" }, R.note)], cards = [];
+  if (R.cannot) out.push(h("div", { class: "issue" }, h("b", {}, "Cannot be done here"), R.cannot));
+  if (!R.cannot && !R.options.length) out.push(h("div", { class: "issue" }, h("b", {}, "No option could be used"), "SheetZero's rules refused every change the model proposed. Try saying it another way."));
+  R.options.forEach((o, i) => {
+    const used = A.used === i;
+    cards.push(h("div", { class: "aicard" + (used ? " used" : "") },
+      A.pics[i] ? h("img", { src: A.pics[i], alt: `3D picture of option ${i + 1}`, width: 480, height: 300 }) : h("div", { class: "aipic" }),
+      h("b", {}, `${i + 1}. ${o.title}`), o.why ? h("p", { class: "small" }, o.why) : null,
+      h("p", { class: "small aih" }, `Changes (${o.accepted.length})`),
+      h("ol", { class: "small aichanges" }, o.accepted.map(a => h("li", {}, a.description))),
+      o.refused.length ? [h("p", { class: "small aih" }, `Left out (${o.refused.length})`),
+        h("ul", { class: "small aichanges" }, o.refused.map(r => h("li", {}, h("code", {}, opWords(r.op)), ": " + r.reason)))] : null,
+      o.new_issues.length ? [h("p", { class: "small aih" }, `New finding${o.new_issues.length > 1 ? "s" : ""} (${o.new_issues.length})`), ...issueBoxes(o.new_issues)]
+        : h("p", { class: "small muted" }, "No new findings."),
+      h("button", { type: "button", class: used ? "btn" : "btn primary", disabled: A.used != null, onclick: () => aiUse(i) }, used ? "✓ In use" : "Use this option")));
+  });
+  if (cards.length) out.push(h("div", { class: "aigrid" }, cards));
+  for (const d of R.dropped || []) out.push(h("div", { class: "issue small" }, h("b", {}, `Left out entirely: ${d.title}`),
+    h("ul", { class: "aichanges" }, d.refused.map(r => h("li", {}, h("code", {}, opWords(r.op)), ": " + r.reason)))));
+  if (A.used != null) out.push(h("p", { class: "small muted" }, "Undo takes the option back in one step."));
+  return out;
+}
+async function aiAsk() {
+  const A = S.ed.ai;
+  if (!A.text.trim()) { A.err = "Describe the look you want first."; edPanel(); return; }
+  const ctrl = new AbortController();
+  A.busy = ctrl; A.err = null; A.res = null; A.pics = []; A.used = null; A.shown = false;
+  edPanel(); aiShow();
+  try {
+    const r = await fetch(`/api/projects/${S.cur.meta.id}/assist`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: A.text, options: A.n, geometry: A.geometry }), signal: ctrl.signal });
+    const d = await r.json();
+    if (A.busy !== ctrl) return;
+    if (!r.ok) { A.err = d.error || "The server returned an error."; if (d.code === "no_key") S.assist = await api("/api/assist/status").catch(() => S.assist); }
+    else {
+      A.res = d; A.shown = true; A.asked = A.text.trim();
+      // one camera for every option: the bounds that hold the current model and every option
+      const all = [S.ed.model, ...d.options.map(o => o.model)].filter(Boolean).map(m => m.bounds);
+      const b = [[0, 1, 2].map(k => Math.min(...all.map(x => x[0][k]))), [0, 1, 2].map(k => Math.max(...all.map(x => x[1][k])))];
+      try {
+        const { stillOf } = await import("./editor.js");
+        A.pics = d.options.map(o => stillOf(o.model, S.cur.spec, b));
+      } catch (e) { A.pics = []; }
+    }
+  } catch (e) {
+    if (A.busy !== ctrl) return;
+    A.err = "Could not reach the SheetZero server. " + e.message;
+  }
+  A.busy = null;
+  edPanel(); aiShow();
+}
+function aiCancel() {
+  const A = S.ed.ai;
+  if (A.busy) A.busy.abort();
+  A.busy = null;
+  A.err = "Stopped. Nothing was changed.";
+  edPanel();
+}
+async function aiUse(i) {
+  const A = S.ed.ai;
+  let r;
+  try { r = await apiRaw(`/api/projects/${S.cur.meta.id}/assist/use`, "POST", { proposal: A.res.proposal, option: i }); } catch (e) { toast(e.message); return; }
+  const d = r.data;
+  if (r.status !== 200 || !d.ok) {
+    S.ed.last = { ok: false, error: d.error || "The server refused the option." };
+    if (d.log) S.ed.log = d.log;
+  } else {
+    A.used = i; A.shown = false;
+    S.ed.last = { ok: true, description: `AI option "${d.title}" in use: ${d.ops.length} change${d.ops.length > 1 ? "s" : ""}, proposed by ${d.op.model}.`,
+      notes: d.descriptions, new_issues: d.new_issues };
+    await edAfter(d);
+  }
+  edMessage(); edPanel(); edPlan(); edLog(); aiShow();
 }
 function wallColourForm(w) {
   const L = S.ed.model && S.ed.model.look;
@@ -739,6 +879,7 @@ function edLog() {
   const items = L.entries.slice().reverse().map(e => h("li", { class: e.applied ? "on" : "off" },
     h("span", { class: "tag" }, e.applied ? "✓ Applied" : "↶ Undone"),
     e.kind === "replace" ? h("span", { class: "tag whole" }, "Whole spec") : null,
+    e.kind === "assist" ? h("span", { class: "tag whole" }, "AI option") : null,
     h("span", { class: "n" }, `#${e.n}`), h("span", { class: "when" }, tm(e.time)),
     h("div", {}, e.description)));
   box.replaceChildren(h("h3", {}, "Edit log"),
@@ -984,6 +1125,7 @@ async function poll() {
 (async function start() {
   try {
     S.state = await api("/api/state");
+    S.assist = await api("/api/assist/status").catch(() => null);
     renderEngine();
     await loadProjects();
     const last = localStorage.getItem("dw.last");

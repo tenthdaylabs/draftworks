@@ -189,7 +189,7 @@ export function openEditor(el, opt = {}) {
     paintSelection();
   }
   function fitFrame() {
-    const b = model.bounds;
+    const b = opt.bounds || model.bounds;
     const c = new THREE.Vector3((b[0][0] + b[1][0]) / 2, (b[0][2] + b[1][2]) / 2, -(b[0][1] + b[1][1]) / 2);
     const size = new THREE.Vector3(b[1][0] - b[0][0], b[1][2] - b[0][2], b[1][1] - b[0][1]);
     const r = size.length() / 2;
@@ -210,7 +210,7 @@ export function openEditor(el, opt = {}) {
   function reset() {
     if (!frame) return;
     const { c, r } = frame;
-    const k = el.clientWidth < el.clientHeight ? 1.45 : 1.12;
+    const k = (el.clientWidth < el.clientHeight ? 1.45 : 1.12) * (opt.zoom || 1);
     cam.position.set(c.x - r * 1.3 * k, c.y + r * 1.0 * k, c.z + r * 1.9 * k);
     ctl.target.copy(c);
     cam.near = r / 200; cam.far = r * 60; cam.updateProjectionMatrix();
@@ -434,9 +434,28 @@ export function openEditor(el, opt = {}) {
       const r = canvas.getBoundingClientRect();
       return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
     },
-    dispose() {
+    // one frame as a PNG data URL (used for the small pictures of AI options)
+    snapshot() { fit(); ctl.update(); renderer.render(scene, cam); return canvas.toDataURL("image/png"); },
+    dispose(loseContext) {
       alive = false; ro.disconnect(); ctl.dispose(); clear(); renderer.dispose(); canvas.remove(); label.remove();
       for (const m of Object.values(mats)) m.dispose();
+      if (loseContext) renderer.forceContextLoss();
     },
   };
+}
+
+// A still picture of a model, drawn in a hidden box of the given size. Every picture made with the same bounds has the
+// same camera, so options can be compared side by side.
+export function stillOf(model, spec, bounds, width = 480, height = 300) {
+  const box = document.createElement("div");
+  box.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px`;
+  document.body.append(box);
+  const ed = openEditor(box, { bounds, keepBuffer: true, zoom: 0.78 });
+  try {
+    ed.setModel(model, spec);
+    return ed.snapshot();
+  } finally {
+    ed.dispose(true);
+    box.remove();
+  }
 }
