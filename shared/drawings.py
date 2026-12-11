@@ -388,9 +388,16 @@ def elevation_svg(spec, side, units="m", style="line"):
 
     b = []
     if style == "colour":
+        # faces painted far to near; a run of faces in one colour is one path, so the cells of a wall show no seams
+        runs = []
         for f in e["fills"]:
-            pts = " ".join("%.1f,%.1f" % P(*q) for q in f["points"])
-            b.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.6" stroke-linejoin="round"/>' % (pts, f["colour"], f["colour"]))
+            d = "M" + "L".join("%.1f %.1f" % P(*q) for q in f["points"]) + "Z"
+            if runs and runs[-1][0] == f["colour"]:
+                runs[-1][1].append(d)
+            else:
+                runs.append((f["colour"], [d]))
+        for colour, ds in runs:
+            b.append('<path d="%s" fill="%s" stroke="%s" stroke-width="0.6" stroke-linejoin="round"/>' % ("".join(ds), colour, colour))
     for grp in ("opening", "steps", "trim", "roof", "wall"):
         d = []
         for ln in e["lines"]:

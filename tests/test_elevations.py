@@ -3,6 +3,7 @@ import io
 import json
 import math
 import os
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -187,7 +188,7 @@ def test_svg_styles_units_and_title_block(units, style):
             assert "SheetZero, Tenth Day Labs" in svg and "Concept, not for construction" in svg
             assert ("feet" if units == "ft" else "metres") in svg
             assert drawings.view_label("elevation:" + side) in svg
-            assert ("<polygon" in svg) == (style == "colour")
+            assert bool(re.search(r'<path d="M[^"]*Z" fill="(#\w{6})" stroke="\1"', svg)) == (style == "colour")       # filled faces only in colour
             for z, label in E.levels(spec, solids.bounds(solids.solids(spec))[1][2]):
                 assert ">+%s</tspan> %s<" % (U.length(z, units), label) in svg
 
