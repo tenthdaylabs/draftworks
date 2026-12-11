@@ -2,29 +2,40 @@
 
 solids(spec) gives a list of boxes and prisms that follow the engine's geometry
 (engine/building.py): walls cut into cells around their openings (no booleans), slabs as grid
-cells with stair holes, plinth, stairs, parapet and coping, gable end walls and roof planes.
-The browser and later the Android app can show and measure the building from this list.
+cells with stair holes, plinth, stairs, parapet and coping, gable end walls and roof planes,
+window and door frames, glass and door leaves, and the elevation parts: sills, sunshades, the
+main door canopy and steps, and floor bands. The browser and later the Android app can show
+and measure the building from this list.
 
 Each solid is a dict:
-  kind      the same word the engine puts on the Blender object (wall, slab, window, door, ...)
+  kind      the same word the engine puts on the Blender object (wall, slab, window, door, ...).
+            The elevation parts have kinds of their own (sill, sunshade, canopy, steps, band), so
+            the volumes of walls, slabs and parapets are not touched by them. In the engine, sills
+            and sunshades are part of the window object and the canopy and steps part of the door.
   element   the id of the spec element it belongs to (wall id, opening id, storey name, ...)
   storey    the storey name, where there is one
+  part      the colour part (shared/look.py PARTS), or stair, glass or site for fixed colours
+  colour    the colour it is drawn in, #RRGGBB, worked out from the spec
   shape     "box":   min [x, y, z] and max [x, y, z]
             "prism": base, a flat polygon of [x, y, z] points, and extrude [dx, dy, dz]
 Metres, Z up, in the spec's own coordinates.
 
 Element ids for parts that have no id in the spec: "footprint" (plinth), "roof" (parapet,
 coping, gable end walls, roof planes), "site" (paved apron), "stair:<storey>:<n>" (n counts
-from 1 on that storey). Slabs carry the storey name. Openings carry the id from
-rules.opening_ids().
+from 1 on that storey). Slabs carry the name of the storey they cover, and so does the floor band
+round that slab's edge. Openings carry the id from rules.opening_ids(); their sill, sunshade, canopy and
+steps carry the same id.
 """
 import math
 
-from .geom import ccw, is_rect, offset_polygon, poly_bbox
+from . import look
+from .geom import ccw, is_rect, offset_polygon, point_in_poly, poly_bbox
 from .quantities import PARAPET_T, gable_dims, slab_cells
 from .rules import WALL_T, opening_ids, outer_footprint, stair_geometry, wall_t
 
 FRAME_DEPTH = 0.08     # the engine's window and door frame depth (engine/building.py, _fill)
+FRAME_W = 0.06         # the engine's frame width
+ELEVATION_KINDS = ("sill", "sunshade", "canopy", "steps", "band")   # left out of bounds(), so the frame of the view stays put
 
 
 def _r(x):
@@ -128,12 +139,16 @@ def solids(spec):
     if storeys[0]["elevation"] > 0.01:
         out.append(_prism("plinth", "footprint", [(p[0], p[1], 0.0) for p in ccw(offset_polygon(fp, e + 0.05))],
                           (0, 0, storeys[0]["elevation"])))
+    bands = {nm: (b0, b1) for nm, b0, b1 in look.band_levels(spec)}
+    proj = look.bands(spec)["projection"]
 
     for st in storeys:
         z0 = st["elevation"]
         th = st.get("slab_thickness", 0.15)
         Hw = st["height"] - th
         name = st["name"]
+        if name in bands:
+            out.extend(_ring(ofp, proj, 0.0, bands[name][0], bands[name][1], "band", name, name))
         for w in spec.get("walls", []):
             if w["storey"] != name:
                 continue
@@ -142,16 +157,25 @@ def solids(spec):
             ops = [o for o, _ in pairs]
             us, vs, solid = wall_grid(w, ops, Hw)
             a, u, n = _wall_frame(w)
+            mark = len(out)
+            wall_c = look.wall_colour(spec, w)
             for u0, u1, v0, v1 in _merge_cells(us, vs, solid):
                 out.append(_local_rect("wall", w["id"], a, u, n, z0, u0, u1, -t / 2, t / 2, v0, v1, name))
+            prev = look.previous_wall(spec, w)
+            prev_c = look.wall_colour(spec, prev) if prev else wall_c
+            for sl in out[mark:]:
+                _tag(sl, "wall", wall_c)
+                if prev_c != wall_c and sl["shape"] == "box" and _starts_at_corner(sl, a, u, us[0]):
+                    sl["start_face"] = {"normal": [_r(-u[0]), _r(-u[1]), 0.0], "colour": prev_c}
+            ext = w.get("type") == "ext"
+            if pairs and ext:
+                L = math.dist(w["start"], w["end"])
+                mid = (a[0] + u[0] * L / 2 + n[0] * 0.3, a[1] + u[1] * L / 2 + n[1] * 0.3)
+                side = -1.0 if point_in_poly(mid[0], mid[1], fp) else 1.0      # +n points outside the footprint
+            else:
+                side = 1.0
             for o, oid in pairs:
-                f = (o.get("fill") or {}).get("type", "window")
-                if f == "arch":
-                    continue
-                s = 0.0 if f == "door" else o.get("sill", 0)
-                kind = "door" if f == "door" else "window"
-                out.append(_local_rect(kind, oid, a, u, n, z0, o["offset"], o["offset"] + o["width"],
-                                       -FRAME_DEPTH / 2, FRAME_DEPTH / 2, s, s + o["height"], name))
+                out.extend(_fill(spec, o, oid, a, u, n, z0, t, side, ext, name))
         zs = z0 + Hw
         cells = slab_cells(spec, name)
         if cells:
@@ -177,6 +201,82 @@ def solids(spec):
             out.extend(_ring(ofp, 0.0, -PARAPET_T, top, top + ph, "parapet"))
             out.extend(_ring(ofp, 0.03, -PARAPET_T - 0.03, top + ph, top + ph + 0.06, "coping"))
     out.append(_box("context", "site", (x0 - 1.2, y0 - 1.2, 0), (x1 + 1.2, y1 + 1.2, 0.04)))
+    cols = look.colours(spec)
+    fixed = {"plinth": "plinth", "slab": "slab", "parapet": "parapet", "coping": "coping", "band": "band",
+             "roof": "roof", "stair": "stair", "context": "site"}
+    for sl in out:
+        if "part" not in sl:
+            part = "wall" if sl["kind"] == "wall" else fixed[sl["kind"]]
+            sl["part"] = part
+        if "colour" not in sl:
+            sl["colour"] = cols.get(sl["part"]) or look.FIXED[sl["part"]]
+    return out
+
+
+def _starts_at_corner(s, a, u, u0):
+    """True when a wall box reaches back to the wall's start corner (u0 along the wall from its start point)."""
+    p = (a[0] + u[0] * u0, a[1] + u[1] * u0)
+    k = 0 if abs(u[0]) > abs(u[1]) else 1
+    lo, hi = s["min"][k], s["max"][k]
+    return abs((lo if u[k] > 0 else hi) - p[k]) < 1e-6
+
+
+def _tag(s, part, colour=None):
+    s["part"] = part
+    if colour:
+        s["colour"] = colour
+    return s
+
+
+def _fill(spec, o, oid, a, u, n, z0, t, side, ext, storey):
+    """Frames, glass, door leaf, and on an outside wall the sill, sunshade, canopy and steps, as engine/building.py _fill
+    builds them. Local frame of the wall: x along, y across (+y is n), z up from the floor."""
+    f = (o.get("fill") or {}).get("type", "window")
+    if f == "arch":
+        return []
+    x, wd, h = o["offset"], o["width"], o["height"]
+    fr, fd = FRAME_W, FRAME_DEPTH
+    out = []
+
+    def R(kind, part, x0, x1, y0, y1, v0, v1):
+        out.append(_tag(_local_rect(kind, oid, a, u, n, z0, x0, x1, min(y0, y1), max(y0, y1), v0, v1, storey), part))
+
+    def across(d0, d1):            # from the wall face outward: d0 and d1 measured from the wall centre line
+        return side * d0, side * d1
+
+    if f in ("window", "vent"):
+        s = o.get("sill", 0)
+        R("window", "glass", x + fr, x + wd - fr, -0.006, 0.006, s + fr, s + h - fr)
+        R("window", "frame", x, x + fr, -fd / 2, fd / 2, s, s + h)
+        R("window", "frame", x + wd - fr, x + wd, -fd / 2, fd / 2, s, s + h)
+        R("window", "frame", x + fr, x + wd - fr, -fd / 2, fd / 2, s, s + fr)
+        R("window", "frame", x + fr, x + wd - fr, -fd / 2, fd / 2, s + h - fr, s + h)
+        if wd > 1.0:
+            R("window", "frame", x + wd / 2 - fr / 2, x + wd / 2 + fr / 2, -fd / 2, fd / 2, s + fr, s + h - fr)
+        if ext:
+            R("sill", "sill", x - 0.08, x + wd + 0.08, *across(t / 2, t / 2 + 0.07), s - 0.06, s)
+            on, depth = look.sunshades(spec)
+            if f == "window" and on:
+                R("sunshade", "sunshade", x - 0.15, x + wd + 0.15, *across(t / 2, t / 2 + depth),
+                  s + h + 0.08, s + h + 0.08 + look.SUNSHADE_THICKNESS)
+    else:
+        R("door", "door", x + fr, x + wd - fr, -0.02, 0.02, 0.01, h - fr)
+        R("door", "door_frame", x, x + fr, -fd / 2, fd / 2, 0, h)
+        R("door", "door_frame", x + wd - fr, x + wd, -fd / 2, fd / 2, 0, h)
+        R("door", "door_frame", x + fr, x + wd - fr, -fd / 2, fd / 2, h - fr, h)
+        if ext and (o.get("fill") or {}).get("main"):
+            c = look.canopy(spec)
+            if c["on"]:
+                R("canopy", "canopy", x - c["side_overhang"], x + wd + c["side_overhang"], *across(t / 2, t / 2 + c["depth"]),
+                  h + 0.15, h + 0.15 + look.CANOPY_THICKNESS)
+            st = look.steps(spec)
+            k = max(1, int(math.ceil(z0 / 0.16)))
+            for i in range(k):                  # a 0.6 m landing at the door, then one tread per step down to the ground
+                d0 = t / 2 + (0 if i == 0 else 0.6 + st["tread"] * (i - 1))
+                d1 = t / 2 + 0.6 + st["tread"] * i
+                top = -z0 * i / k
+                if top + z0 > 1e-9:
+                    R("steps", "steps", x - st["side_overhang"], x + wd + st["side_overhang"], *across(d0, d1), -z0, top)
     return out
 
 
@@ -197,11 +297,11 @@ def _stair(s, st, element):
     return out
 
 
-def _ring(poly, d_out, d_in, z0, z1, kind):
+def _ring(poly, d_out, d_in, z0, z1, kind, element="roof", storey=None):
     a = offset_polygon(poly, d_out)
     b = offset_polygon(poly, d_in)
     n = len(a)
-    return [_prism(kind, "roof", [(p[0], p[1], z0) for p in (a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])], (0, 0, z1 - z0))
+    return [_prism(kind, element, [(p[0], p[1], z0) for p in (a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])], (0, 0, z1 - z0), storey)
             for i in range(n)]
 
 
@@ -275,8 +375,9 @@ def volumes(solid_list):
     return {k: round(v, 6) for k, v in sorted(out.items())}
 
 
-def bounds(solid_list, skip=("context",)):
-    """[min xyz, max xyz] over all solids, leaving out scenery."""
+def bounds(solid_list, skip=("context",) + ELEVATION_KINDS):
+    """[min xyz, max xyz] over all solids, leaving out scenery and the elevation parts (sills, sunshades,
+    canopy, steps, bands), so the building's frame does not move when they change."""
     lo, hi = [1e18] * 3, [-1e18] * 3
     for s in solid_list:
         if s["kind"] in skip:

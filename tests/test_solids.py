@@ -11,7 +11,8 @@ from scripts.evaluate import random_building
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOL = 0.01
-KINDS = {"wall", "slab", "window", "door", "plinth", "parapet", "coping", "stair", "roof", "context"}
+KINDS = {"wall", "slab", "window", "door", "plinth", "parapet", "coping", "stair", "roof", "context",
+         "sill", "sunshade", "canopy", "steps", "band"}
 
 
 def starting_points():
@@ -102,7 +103,7 @@ def test_every_solid_names_its_kind_and_a_real_element():
             assert s["kind"] in KINDS, s
             e = s["element"]
             assert e in wall_ids | op_ids | storeys | {"footprint", "roof", "site"} or e.startswith("stair:"), (name, e)
-            if s["kind"] in ("window", "door"):
+            if s["kind"] in ("window", "door", "sill", "sunshade", "canopy", "steps"):
                 assert e in op_ids
             if s["kind"] == "slab":
                 assert e in storeys
