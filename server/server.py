@@ -2,7 +2,8 @@
 
 Run:  python server/server.py            (opens the browser)
       python server/server.py --no-browser
-Listens on 127.0.0.1 only. It makes no network calls of its own.
+Listens on 127.0.0.1 only. It makes no network calls of its own, except AI options: when a person has saved an
+access key and asks for options, it calls the model service named in config.json ("assist"), and nothing else.
 """
 import json
 import mimetypes
@@ -20,7 +21,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from shared import blender, drawings, dxf, edits, generate, look, quantities, rules, solids  # noqa: E402
+from shared import assist, blender, drawings, dxf, edits, generate, look, quantities, rules, solids  # noqa: E402
 from shared.outputs import write_drawings  # noqa: E402
 
 VERSION = "0.4.0"
@@ -42,6 +43,71 @@ def load_config():
 
 
 CFG = load_config()
+
+
+# ---------------------------------------------------------------- AI options: settings, the access key, proposals
+# The key lives in its own local file, never in config.json, and is never sent back to the browser.
+KEY_FILE = os.environ.get("SHEETZERO_ASSIST_KEY_FILE") or os.path.join(ROOT, "assist.key")
+PROPOSALS = {}
+PROPOSAL_TTL = 30 * 60
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]", "::1")
+
+
+def assist_cfg():
+    c = dict(assist.DEFAULTS)
+    if isinstance(CFG.get("assist"), dict):
+        c.update({k: v for k, v in CFG["assist"].items() if k in assist.DEFAULTS and isinstance(v, str)})
+    return c
+
+
+def read_key():
+    try:
+        with open(KEY_FILE, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def write_key(key):
+    if not key:
+        try:
+            os.remove(KEY_FILE)
+        except OSError:
+            pass
+        return
+    fd = os.open(KEY_FILE + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(key)
+    os.replace(KEY_FILE + ".tmp", KEY_FILE)
+
+
+def assist_status():
+    key, c = read_key(), assist_cfg()
+    return {"key": bool(key), "ends": key[-4:] if len(key) >= 8 else "", "model": c["model"],
+            "service": urlparse(c["endpoint"]).hostname or "", "credits_mail": assist.CREDITS_MAIL,
+            "limits": {"text": assist.MAX_TEXT, "options": assist.MAX_OPTIONS, "operations": assist.MAX_OPS, "timeout": assist.TIMEOUT}}
+
+
+def make_client(key):
+    """The model client. Tests replace this with one that returns recorded answers."""
+    c = assist_cfg()
+    return assist.Client(c["endpoint"], c["model"], key, reasoning=c.get("reasoning") or None, data_collection=c.get("data_collection") or None)
+
+
+def keep_proposal(pid, spec, res):
+    now = time.time()
+    with LOCK:
+        for k in [k for k, v in PROPOSALS.items() if now - v["time"] > PROPOSAL_TTL]:
+            PROPOSALS.pop(k, None)
+        while len(PROPOSALS) >= 40:
+            PROPOSALS.pop(min(PROPOSALS, key=lambda k: PROPOSALS[k]["time"]))
+        prid = uuid.uuid4().hex[:12]
+        PROPOSALS[prid] = {"project": pid, "base": edits.stable_dump(spec), "model": res["model"], "time": now,
+                           "options": [{"title": o["title"], "ops": [a["op"] for a in o["accepted"]]} for o in res["options"]]}
+    return prid
+
+
+ASSIST_STATUS = {"no_key": 400, "text_empty": 400, "text_long": 400, "credits": 402, "busy": 429, "timeout": 504}
 
 
 def find_blender():
@@ -364,6 +430,8 @@ class H(BaseHTTPRequestHandler):
                         if j.get("proc"):
                             j["proc"].terminate()
                 return self.send(200, job_view(j, True))
+            if parts[:2] == ["api", "assist"]:
+                return self.assist_paths(method, parts)
             if parts == ["api", "edits", "schema"] and method == "GET":
                 return self.send(200, edits.schema())
             if parts[:2] == ["api", "projects"]:
@@ -445,6 +513,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, edits.schema())
         if tail in ("edit", "undo", "redo") and method == "POST":
             return self.edit(pid, d, tail)
+        if tail == "assist" and method == "POST" and parts[4:] in ([], ["use"]):
+            if not self.local():
+                return self.send(403, {"error": "AI options answer only to this computer."})
+            return self.assist_use(pid, d) if parts[4:] == ["use"] else self.assist(pid, spec)
         if tail == "rates" and method == "PUT":
             b = self.body().get("rates") or {}
             clean = {}
@@ -497,6 +569,101 @@ class H(BaseHTTPRequestHandler):
                 out = {"ok": True, "description": res["description"], "entry": res["entry"], "issues": rules.validate(new)}
             save_spec(pid, new)
             write_json(log_path(pid), log)
+        out["spec"] = new
+        out["log"] = edits.log_view(log)
+        out["model"] = model_of(new)
+        return self.send(200, out)
+
+    # ---------------------------------------------------------------- AI options
+    def local(self):
+        """True when the request names this computer in Host and, if sent, in Origin. Stops other sites from using the
+        local server through the browser (DNS rebinding, cross-site posts)."""
+        def ok(host):
+            if not host:
+                return False
+            host = host.strip().lower()
+            if host.startswith("["):
+                name = host.split("]")[0] + "]"
+            else:
+                name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+            return name in LOCAL_HOSTS
+        if not ok(self.headers.get("Host")):
+            return False
+        origin = self.headers.get("Origin")
+        return origin is None or ok(urlparse(origin).netloc)
+
+    def assist_paths(self, method, parts):
+        if not self.local():
+            return self.send(403, {"error": "AI options answer only to this computer."})
+        if parts == ["api", "assist", "status"] and method == "GET":
+            return self.send(200, assist_status())
+        if parts == ["api", "assist", "key"] and method == "POST":
+            k = self.body().get("key")
+            if k in (None, ""):
+                write_key("")
+                return self.send(200, assist_status())
+            if not isinstance(k, str) or not re.fullmatch(r"[A-Za-z0-9_\-.:]{16,300}", k.strip()):
+                return self.send(400, {"error": "That does not look like an access key. Paste the whole key, with no spaces."})
+            write_key(k.strip())
+            return self.send(200, assist_status())
+        return self.send(404, {"error": "Not found"})
+
+    def assist(self, pid, spec):
+        """Ask the model for options. Nothing is saved: the options are kept in memory for a short time."""
+        try:
+            b = self.body()
+            if spec.get("kind") != "building":
+                return self.send(400, {"error": "AI options work on buildings only.", "code": "kind"})
+            key = read_key()
+            if not key:
+                raise assist.AssistError("no_key")
+            text = assist.check_text(b.get("text"))
+            n = b.get("options", 3)
+            n = n if isinstance(n, int) and not isinstance(n, bool) else 3
+            geometry = b.get("geometry") is True
+            try:
+                edits._precheck(spec)
+            except edits.Refusal as r:
+                return self.send(400, {"error": r.msg, "code": "spec"})
+            res = assist.propose(spec, text, n, make_client(key), geometry=geometry)
+        except assist.AssistError as e:
+            return self.send(ASSIST_STATUS.get(e.code, 502), {"error": e.msg, "code": e.code})
+        except Exception:
+            return self.send(500, {"error": "Something went wrong while checking the options. Nothing was changed.", "code": "internal"})
+        prid = keep_proposal(pid, spec, res)
+        out = {"proposal": prid, "model": res["model"], "cannot": res["cannot"], "repaired": res["repaired"], "geometry": geometry,
+               "note": "Proposed by an AI model (%s). Every change was checked by SheetZero's rules. Concept only." % res["model"],
+               "dropped": [{"title": d["title"], "refused": [{"op": r["op"], "reason": r["reason"]} for r in d["refused"]]} for d in res["dropped"]],
+               "options": []}
+        for o in res["options"]:
+            out["options"].append({"title": o["title"], "why": o["why"],
+                                   "accepted": [{"op": a["op"], "description": a["description"]} for a in o["accepted"]],
+                                   "refused": [{"op": r["op"], "reason": r["reason"]} for r in o["refused"]],
+                                   "new_issues": o["new_issues"], "model": model_of(o["spec"])})
+        return self.send(200, out)
+
+    def assist_use(self, pid, d):
+        """Apply one option of a proposal through the edit log: one entry of kind "assist", one undo step."""
+        b = self.body()
+        pr = PROPOSALS.get(str(b.get("proposal") or ""))
+        k = b.get("option")
+        if not pr or pr["project"] != pid or time.time() - pr["time"] > PROPOSAL_TTL:
+            return self.send(400, {"ok": False, "error": "These options are too old or were not made for this design. Ask again."})
+        if not isinstance(k, int) or isinstance(k, bool) or not 0 <= k < len(pr["options"]):
+            return self.send(400, {"ok": False, "error": "There is no such option."})
+        o = pr["options"][k]
+        with LOCK:
+            spec = read_json(os.path.join(d, "spec.json"), {})
+            log = edits.sync(read_log(pid), spec)
+            log, res = edits.log_apply_many(log, spec, o["ops"], o["title"], pr["model"])
+            if not res["ok"]:
+                return self.send(400, {"ok": False, "error": res["error"] + " The design changed after these options were made. Ask again.",
+                                       "log": edits.log_view(log)})
+            new = res["spec"]
+            save_spec(pid, new)
+            write_json(log_path(pid), log)
+        out = {k2: v for k2, v in res.items() if k2 != "spec"}
+        out["op"] = {"op": "assist", "title": o["title"], "model": pr["model"], "ops": res["ops"]}
         out["spec"] = new
         out["log"] = edits.log_view(log)
         out["model"] = model_of(new)

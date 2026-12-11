@@ -9,3 +9,5 @@ reports/scratch/
 *.tmp
 .DS_Store
 Thumbs.db
+assist.key
+assist.key.tmp
