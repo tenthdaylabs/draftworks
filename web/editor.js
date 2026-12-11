@@ -57,6 +57,52 @@ export function wallMove(spec, w) {
 }
 
 // ---------------------------------------------------------------- geometry
+// Edges of the union of a part's boxes (the cells a wall or a slab is cut into), as line segment end points. Only the
+// outline of the union is kept: a box edge that lies inside a flat face of the union (a seam between two cells) is left
+// out, so a wall shows its outline and its openings, not its cells. Every box face is cut on a grid of all the box
+// sides in its plane; a grid cell is on the surface when boxes face it from one side only; an edge is kept where a
+// surface cell meets a cell that is not on the surface of the same side.
+export function unionEdges(boxes) {
+  const r = v => Math.round(v * 1e6) / 1e6;
+  const planes = new Map();
+  for (const b of boxes) {
+    for (let k = 0; k < 3; k++) {
+      const [a, c] = [0, 1, 2].filter(i => i !== k);
+      for (const [side, v] of [[-1, b.min[k]], [1, b.max[k]]]) {
+        const key = k + "|" + r(v);
+        if (!planes.has(key)) planes.set(key, { k, a, c, v, rects: [] });
+        planes.get(key).rects.push({ side, a0: b.min[a], a1: b.max[a], c0: b.min[c], c1: b.max[c] });
+      }
+    }
+  }
+  const out = [];
+  const pt = (P, x, y) => { const p = [0, 0, 0]; p[P.k] = P.v; p[P.a] = x; p[P.c] = y; return p; };
+  for (const P of planes.values()) {
+    const as = [...new Set(P.rects.flatMap(q => [r(q.a0), r(q.a1)]))].sort((x, y) => x - y);
+    const cs = [...new Set(P.rects.flatMap(q => [r(q.c0), r(q.c1)]))].sort((x, y) => x - y);
+    // state of each grid cell: +1 a box faces out on the high side only, -1 on the low side only, 0 none or both
+    const st = [];
+    for (let i = 0; i < as.length - 1; i++) {
+      st.push([]);
+      for (let j = 0; j < cs.length - 1; j++) {
+        const ma = (as[i] + as[i + 1]) / 2, mc = (cs[j] + cs[j + 1]) / 2;
+        let hi = false, lo = false;
+        for (const q of P.rects) if (q.a0 < ma && ma < q.a1 && q.c0 < mc && mc < q.c1) { if (q.side > 0) hi = true; else lo = true; }
+        st[i].push(hi === lo ? 0 : (hi ? 1 : -1));
+      }
+    }
+    const at = (i, j) => (i < 0 || j < 0 || i >= st.length || j >= st[0].length) ? 0 : st[i][j];
+    for (let i = 0; i < st.length; i++) for (let j = 0; j < st[i].length; j++) {
+      const s0 = st[i][j];
+      if (!s0) continue;
+      if (at(i - 1, j) !== s0) out.push(pt(P, as[i], cs[j]), pt(P, as[i], cs[j + 1]));
+      if (at(i + 1, j) !== s0) out.push(pt(P, as[i + 1], cs[j]), pt(P, as[i + 1], cs[j + 1]));
+      if (at(i, j - 1) !== s0) out.push(pt(P, as[i], cs[j]), pt(P, as[i + 1], cs[j]));
+      if (at(i, j + 1) !== s0) out.push(pt(P, as[i], cs[j + 1]), pt(P, as[i + 1], cs[j + 1]));
+    }
+  }
+  return new Float32Array(out.flat());
+}
 function boxGeom(s) {
   const [x0, y0, z0] = s.min, [x1, y1, z1] = s.max;
   const g = new THREE.BoxGeometry(Math.max(x1 - x0, 1e-4), Math.max(y1 - y0, 1e-4), Math.max(z1 - z0, 1e-4));
@@ -166,6 +212,7 @@ export function openEditor(el, opt = {}) {
   }
   function build() {
     clear();
+    const joined = new Map();     // walls and slabs: one set of edges per element, the outline of all its boxes
     for (const s of model.solids) {
       const g = s.shape === "box" ? boxGeom(s) : prismGeom(s);
       const m = new THREE.Mesh(g, materialOf(s, false));
@@ -175,7 +222,11 @@ export function openEditor(el, opt = {}) {
       m.userData = { kind: s.kind, element: s.element, storey: s.storey, solid: s, minZ };
       m.castShadow = s.kind !== "context";
       m.receiveShadow = true;
-      if (s.kind !== "context") {
+      if ((s.kind === "wall" || s.kind === "slab") && s.shape === "box") {
+        const key = s.kind + "|" + s.element;
+        if (!joined.has(key)) joined.set(key, []);
+        joined.get(key).push(m);
+      } else if (s.kind !== "context") {
         const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), edgeMat);
         e.raycast = () => {};
         m.add(e);
@@ -185,6 +236,16 @@ export function openEditor(el, opt = {}) {
       meshes.push(m);
       if (!byElement.has(s.element)) byElement.set(s.element, []);
       byElement.get(s.element).push(m);
+    }
+    for (const ms of joined.values()) {
+      // the edges hang on the lowest box, so they move with a dragged wall and hide with its storey
+      const host = ms.reduce((a, b) => (b.userData.minZ < a.userData.minZ ? b : a));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(unionEdges(ms.map(m => m.userData.solid)), 3));
+      const e = new THREE.LineSegments(g, edgeMat);
+      e.raycast = () => {};
+      host.add(e);
+      host.userData.edges = e;
     }
     applyCut();
     paintSelection();
