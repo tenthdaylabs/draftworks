@@ -5,13 +5,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
-// Brand palette and quiet model colours. No red and no yellow.
-const INK = 0x14213D, MINT = 0x3DDC97, GREEN = 0x0B5D4B;
-const COLOURS = {
-  wall: 0xE6E9E4, parapet: 0xDCE1DD, coping: 0xC9D1D6, gable: 0xE6E9E4, slab: 0xC3CEDA, plinth: 0x9AA6AE,
-  stair: 0xB4C0C8, roof: 0x6F8290, window: 0x8DB3C7, door: 0x4F6D7A, context: 0xCBD4CF,
-};
-const PICKABLE = new Set(["wall", "door", "window", "slab", "stair", "parapet", "coping", "plinth", "roof", "gable"]);
+// Brand colours for the selection. The model's own colours come with each solid (shared/solids.py works them out
+// from the spec), so this file knows no colour rules. No red and no yellow.
+const INK = 0x14213D, MINT = 0x3DDC97;
+const FALLBACK = "#E6E9E4";
+const PICKABLE = new Set(["wall", "door", "window", "slab", "stair", "parapet", "coping", "plinth", "roof", "sill", "sunshade", "canopy", "steps", "band"]);
+const OPENING_PARTS = new Set(["door", "window", "sill", "sunshade", "canopy", "steps"]);
 
 // ---------------------------------------------------------------- spec helpers, shared with the panel
 export function openingIds(spec) {
@@ -120,17 +119,35 @@ export function openEditor(el, opt = {}) {
   label.hidden = true;
   el.append(label);
 
-  const mats = {}, selMats = {};
-  const matFor = (kind, sel) => {
-    const bag = sel ? selMats : mats;
-    if (!bag[kind]) {
-      const base = new THREE.Color(COLOURS[kind] ?? COLOURS.wall);
-      const c = sel ? base.clone().lerp(new THREE.Color(MINT), kind === "door" ? 0.55 : 0.6) : base;
-      const glass = kind === "window";
-      bag[kind] = new THREE.MeshStandardMaterial({ color: c, roughness: glass ? 0.35 : 0.9, metalness: 0,
-        side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: kind === "slab" || kind === "context" ? 1 : 0, polygonOffsetUnits: 1 });
+  // One material per colour, glass or not, box or prism, picked or not. A picked part is tinted towards mint and also gets
+  // an ink outline and ink edges, so it shows on any colour, mint included.
+  const mats = {};
+  const matFor = (s, sel) => {
+    const colour = /^#[0-9A-Fa-f]{6}$/.test(s.colour || "") ? s.colour : FALLBACK;
+    const glass = s.part === "glass", box = s.shape === "box";
+    const back = s.kind === "slab" || s.kind === "context" || s.kind === "plinth";
+    const key = [colour, glass, box, back, sel].join("|");
+    if (!mats[key]) {
+      const base = new THREE.Color(colour), mint = new THREE.Color(MINT);
+      // the pick tints towards mint; a part that is already near mint is tinted towards ink instead, so the tint always shows
+      const near = Math.hypot(base.r - mint.r, base.g - mint.g, base.b - mint.b) < 0.3;
+      const c = sel ? base.clone().lerp(near ? new THREE.Color(INK) : mint, near ? 0.45 : 0.6) : base;
+      // boxes are closed and face outward, so only their front faces are drawn: a frame face that lies in the plane of a
+      // wall's reveal then cannot flicker through it
+      mats[key] = new THREE.MeshStandardMaterial({ color: c, roughness: glass ? 0.35 : 0.9, metalness: 0,
+        side: box ? THREE.FrontSide : THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: back ? 1 : 0, polygonOffsetUnits: 1 });
     }
-    return bag[kind];
+    return mats[key];
+  };
+  // A wall box that holds the corner at the wall's start shows that corner's end on the face of the wall before it, so that
+  // face of the box takes the other wall's colour (solids.py gives it as start_face). Box faces: +x, -x, +y, -y, +z, -z.
+  const materialOf = (s, sel) => {
+    const base = matFor(s, sel), f = s.start_face;
+    if (!f || s.shape !== "box") return base;
+    const n = f.normal, k = Math.abs(n[0]) > Math.abs(n[1]) ? (n[0] > 0 ? 0 : 1) : (n[1] > 0 ? 2 : 3);
+    const arr = [base, base, base, base, base, base];
+    arr[k] = matFor({ ...s, colour: f.colour }, sel);
+    return arr;
   };
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x8C99A8, transparent: true, opacity: 0.55 });
   const selEdgeMat = new THREE.LineBasicMaterial({ color: INK });
@@ -150,8 +167,11 @@ export function openEditor(el, opt = {}) {
     clear();
     for (const s of model.solids) {
       const g = s.shape === "box" ? boxGeom(s) : prismGeom(s);
-      const m = new THREE.Mesh(g, matFor(s.kind, false));
-      m.userData = { kind: s.kind, element: s.element, storey: s.storey, solid: s, minZ: s.shape === "box" ? s.min[2] : Math.min(...s.base.map(p => p[2]), ...s.base.map(p => p[2] + s.extrude[2])) };
+      const m = new THREE.Mesh(g, materialOf(s, false));
+      const zs = s.shape === "box" ? [s.min[2], s.max[2]] : [...s.base.map(p => p[2]), ...s.base.map(p => p[2] + s.extrude[2])];
+      // a floor band belongs to the floor above it: it is hidden with that floor's slab
+      const minZ = s.kind === "band" ? (Math.min(...zs) + Math.max(...zs)) / 2 : Math.min(...zs);
+      m.userData = { kind: s.kind, element: s.element, storey: s.storey, solid: s, minZ };
       m.castShadow = s.kind !== "context";
       m.receiveShadow = true;
       if (s.kind !== "context") {
@@ -215,7 +235,7 @@ export function openEditor(el, opt = {}) {
     selDecor = [];
     for (const m of meshes) {
       const on = sel && m.userData.element === sel.element;
-      m.material = matFor(m.userData.kind, on);
+      m.material = materialOf(m.userData.solid, on);
       if (m.userData.edges) m.userData.edges.material = on ? selEdgeMat : edgeMat;
       if (on && m.visible && m.userData.solid.shape === "box") {
         // a heavier edge: an ink shell a little larger than the part, seen from inside
@@ -358,7 +378,9 @@ export function openEditor(el, opt = {}) {
     const hit = hitAt(ev);
     if (!hit) { select(null); return; }
     const u = hit.object.userData;
-    const type = u.kind === "wall" ? "wall" : (u.kind === "door" || u.kind === "window") ? "opening" : u.kind === "slab" ? "storey" : "other";
+    // a sill, sunshade, canopy or steps picks its door or window; a floor band picks the floor it belongs to
+    const type = u.kind === "wall" && u.element !== "roof" ? "wall" : OPENING_PARTS.has(u.kind) ? "opening"
+      : (u.kind === "slab" || u.kind === "band") ? "storey" : "other";
     select({ type, element: u.element, kind: u.kind, storey: u.storey });
   });
   canvas.addEventListener("pointercancel", ev => { if (drag) { revert(); drag = null; ctl.enabled = true; } down = null; });
@@ -414,7 +436,7 @@ export function openEditor(el, opt = {}) {
     },
     dispose() {
       alive = false; ro.disconnect(); ctl.dispose(); clear(); renderer.dispose(); canvas.remove(); label.remove();
-      for (const m of [...Object.values(mats), ...Object.values(selMats)]) m.dispose();
+      for (const m of Object.values(mats)) m.dispose();
     },
   };
 }

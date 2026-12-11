@@ -195,3 +195,24 @@ ol.log .when{font-size:12px;color:var(--soft);margin-left:auto}
 @media (max-width:900px){html,body{height:auto}body{grid-template-columns:1fr;min-height:100vh}#rail{height:auto;position:static}#projects{max-height:160px}#main{height:auto}.design{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .proj>div{min-width:0}
+/* look: palettes, part colours, the elevation kit */
+.look h4{margin:12px 0 2px;font-size:14px;font-weight:600}
+.palettes{display:grid;gap:6px;margin-top:8px}
+.pal{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:center;text-align:left;background:#fff;border:1px solid var(--rule);border-radius:5px;padding:6px 8px;cursor:pointer}
+.pal:hover{border-color:var(--soft)}
+.pal[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--green)}
+.pal .sw{grid-row:span 2;display:inline-flex;border:1px solid var(--ink);border-radius:3px;overflow:hidden}
+.pal .sw i{display:block;width:14px;height:26px}
+.pal .pn{font-weight:600;font-size:14px}
+.pal .pd{line-height:1.25}
+.colours{display:grid;gap:5px;margin-top:8px}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) 40px 88px 64px;gap:6px;align-items:center}
+.crow .cl{display:grid;font-size:13.5px;line-height:1.2}
+.crow input[type=color]{width:40px;height:32px;padding:2px;border:1px solid var(--rule);border-radius:4px;background:#fff}
+.crow input.hex{width:100%;font:13.5px Consolas,"Cascadia Mono",Menlo,monospace;padding:5px 6px;border:1px solid var(--rule);border-radius:4px;text-transform:uppercase}
+.crow .btn{padding:4px 6px;font-size:12.5px}
+.crow.wallc{grid-template-columns:40px 96px;margin-top:6px}
+.wallscope{display:grid;gap:3px;margin-top:6px;color:var(--soft)}
+.wallscope select{width:100%;color:var(--ink);font-size:14.5px}
+.look-check{gap:6px;margin:4px 0 0}
+.pal .pn .tag{margin-left:8px;font-size:11.5px;font-weight:600;color:var(--green);border:1px solid var(--green);border-radius:3px;padding:0 4px}

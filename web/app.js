@@ -199,7 +199,7 @@ function paneDesign(p) {
   const spec = S.cur.spec, params = { ...(S.state.defaults[spec.kind] || {}), ...(spec.params || {}) };
   const form = h("form", { class: "form", onsubmit: e => e.preventDefault() });
   form.append(h("div", { class: "row" }, h("span", { class: "small muted" }, "Units"), unitSwitch(() => render())));
-  if (spec.custom) form.append(h("div", { class: "note" }, "This design was edited in the 3D model tab or the Spec tab, or pasted. Changing a field here rebuilds the design from these fields and drops those edits. Undo on the 3D model tab steps back over that rebuild."));
+  if (spec.custom) form.append(h("div", { class: "note" }, "This design was edited in the 3D model tab or the Spec tab, or pasted. Changing a field here rebuilds the design from these fields and drops those edits. Colours and the elevation set in the 3D model tab are kept. Undo on the 3D model tab steps back over that rebuild."));
   const unit = S.units === "ft" ? "" : ", m";
   for (const [legend, fields, hint] of F[spec.kind]) {
     const fs = h("fieldset", {}, h("legend", {}, legend));
@@ -504,6 +504,7 @@ function edPanel() {
         : "Click or tap a wall, door, window or floor slab. Escape clears the pick."),
       h("h3", { style: "margin-top:14px" }, "Storeys")];
     for (const st of (I.spec.storeys || []).slice().reverse()) kids.push(heightForm(st));
+    kids.push(...lookPanel());
     box.replaceChildren(...kids);
     return;
   }
@@ -537,6 +538,7 @@ function edPanel() {
         h("label", {}, "Thickness", tf), h("button", { class: "btn" }, "Set")));
     }
     if (st.name) kids.push(heightForm(st));
+    if (w.type === "ext") kids.push(wallColourForm(w));
     // add a door or a window on this wall
     const fill = h("select", { name: "fill", "aria-label": "What to add" }, Object.entries(FILL_NAME).map(([k, l]) => h("option", { value: k, selected: k === (S.ed.addFill || "window") }, l)));
     const dflt = k => k === "door" ? [0.9, 2.1, 0] : k === "vent" ? [0.6, 0.45, 2.1] : k === "arch" ? [1.0, 2.1, 0] : [1.2, 1.2, 0.9];
@@ -585,6 +587,101 @@ function edPanel() {
       h("button", { class: "btn", type: "button", onclick: () => edSend({ op: "remove_opening", opening: sel.element }) }, "Remove this opening")));
 }
 
+// ---------------------------------------------------------------- the look: colours and the elevation kit
+// The server works out every colour (shared/look.py); this only shows them and sends one operation per change.
+const HEXV = /^#?[0-9A-Fa-f]{6}$/;
+function colourPair(value, label, send) {
+  const hex = h("input", { class: "hex", value, maxlength: 7, spellcheck: "false", autocomplete: "off", "aria-label": `${label}, as #RRGGBB` });
+  const pick = h("input", { type: "color", value: value.toLowerCase(), "aria-label": label, title: label });
+  pick.addEventListener("change", () => { hex.value = pick.value.toUpperCase(); send(hex.value); });
+  hex.addEventListener("keydown", ev => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const v = hex.value.trim();
+    send(HEXV.test(v) && v[0] !== "#" ? "#" + v.toUpperCase() : (HEXV.test(v) ? v.toUpperCase() : v));
+  });
+  return { pick, hex };
+}
+function lookOpen(key, dflt) {
+  S.ed.lookOpen = S.ed.lookOpen || {};
+  return S.ed.lookOpen[key] ?? dflt;
+}
+function lookGroup(key, title, dflt, ...body) {
+  return h("details", { class: "edadd look", open: lookOpen(key, dflt), ontoggle: ev => { S.ed.lookOpen[key] = ev.target.open; } },
+    h("summary", {}, title), ...body);
+}
+function lookPanel() {
+  const L = S.ed.model && S.ed.model.look;
+  if (!L) return [];
+  const cols = Object.fromEntries(L.parts.map(p => [p.name, p.colour]));
+  // palettes: four swatches (walls, trim, frames, doors), the name and one line
+  const inUse = p => Object.entries(p.colours).every(([k, v]) => cols[k] === v);
+  const pals = h("div", { class: "palettes" }, L.palettes.map(p => h("button", { type: "button", class: "pal", "aria-pressed": inUse(p) ? "true" : "false",
+    title: p.description, onclick: () => edSend({ op: "apply_palette", palette: p.id }) },
+    h("span", { class: "sw", "aria-hidden": "true" }, ["wall", "accent", "frame", "door"].map(k => h("i", { style: `background:${p.colours[k]}` }))),
+    h("span", { class: "pn" }, p.name, inUse(p) ? h("span", { class: "tag" }, "in use") : null), h("span", { class: "pd small muted" }, p.description))));
+  // part colours
+  const rows = h("div", { class: "colours" }, L.parts.filter(p => p.shown).map(p => {
+    const { pick, hex } = colourPair(p.colour, p.label, v => edSend({ op: "set_colour", part: p.name, colour: v }));
+    const how = p.own ? null : p.follows ? `follows ${p.follows === "accent" ? "trim" : L.parts.find(x => x.name === p.follows).label.toLowerCase()}` : "default";
+    return h("div", { class: "crow", title: p.doc }, h("span", { class: "cl" }, p.label, how ? h("span", { class: "small muted" }, how) : null), pick, hex,
+      p.own ? h("button", { type: "button", class: "btn quiet", title: p.follows ? "Follow the " + (p.follows === "accent" ? "trim" : p.follows) + " colour again" : "Back to the default colour",
+        onclick: () => edSend({ op: "set_colour", part: p.name, colour: null }) }, "Default") : h("span"));
+  }));
+  // elevation kit, in the project's units
+  const kit = [];
+  const check = (label, on, send) => h("label", { class: "small row look-check" }, h("input", { type: "checkbox", checked: on, onchange: ev => send(ev.target.checked) }), label);
+  const sizeForm = (fields, mk) => h("form", { class: "edrow", onsubmit: ev => {
+    ev.preventDefault();
+    const v = fields.map(([, f]) => lenOf(f));
+    if (v.every(Number.isFinite)) edSend(mk(v));
+  } }, fields.map(([l, f]) => h("label", {}, l, f)), h("button", { class: "btn" }, "Set"));
+  const sun = L.sunshades;
+  const sd = lenField("sd", sun.depth, "Sunshade depth");
+  kit.push(h("h4", {}, "Sunshades"), check("Over every outside window", sun.on, on => edSend({ op: "set_sunshades", on })),
+    sizeForm([["Depth from the wall", sd]], ([d]) => ({ op: "set_sunshades", on: sun.on, depth: d })));
+  kit.push(h("h4", {}, "Parapet"));
+  if (L.parapet.flat) {
+    const ph = lenField("ph", L.parapet.height, "Parapet height");
+    kit.push(sizeForm([["Height, 0 for none", ph]], ([v]) => ({ op: "set_parapet", height: v })));
+  } else kit.push(h("p", { class: "small muted" }, "A gable roof has no parapet."));
+  const b = L.bands;
+  kit.push(h("h4", {}, "Floor bands"));
+  if (b.upper_floors) {
+    const bh = lenField("bh", b.height, "Band height"), bp = lenField("bp", b.projection, "Band projection");
+    kit.push(check(`At each upper floor (${b.upper_floors})`, b.on, on => edSend({ op: "set_bands", on })),
+      sizeForm([["Height", bh], ["Stands out", bp]], ([hh, pp]) => ({ op: "set_bands", on: b.on, height: hh, projection: pp })));
+  } else kit.push(h("p", { class: "small muted" }, "One storey: there is no upper floor for a band."));
+  const c = L.canopy;
+  kit.push(h("h4", {}, "Door canopy"));
+  if (c.main_door) {
+    const cd = lenField("cd", c.depth, "Canopy depth"), co = lenField("co", c.side_overhang, "Canopy past the door at each side");
+    kit.push(check("Over the main door", c.on, on => edSend({ op: "set_canopy", on })), h("p", { class: "small muted", style: "margin:2px 0 0" }, "Each side is how far it runs past the door."),
+      sizeForm([["Depth", cd], ["Each side", co]], ([d, o]) => ({ op: "set_canopy", on: c.on, depth: d, side_overhang: o })));
+    const st = L.steps, tr = lenField("tr", st.tread, "Step tread"), so = lenField("so", st.side_overhang, "Steps past the door at each side");
+    kit.push(h("h4", {}, "Entrance steps"), sizeForm([["Tread", tr], ["Each side", so]], ([t, o]) => ({ op: "set_steps", tread: t, side_overhang: o })));
+  } else kit.push(h("p", { class: "small muted" }, "There is no main door on an outside wall, so there is no canopy or entrance steps."));
+  const feat = L.feature_walls.length ? h("p", { class: "small muted" }, `Feature walls: ${L.feature_walls.join(", ")}. Pick a wall to change or clear its colour.`)
+    : h("p", { class: "small muted" }, "Pick an outside wall to give it its own colour.");
+  return [h("h3", { style: "margin-top:16px" }, "Look"),
+    lookGroup("pal", "Ready palettes", true, pals),
+    lookGroup("col", "Colours of each part", false, rows, feat),
+    lookGroup("kit", "Elevation", false, ...kit)];
+}
+function wallColourForm(w) {
+  const L = S.ed.model && S.ed.model.look;
+  const cur = (L && L.walls[w.id]) || "#E6E9E4", own = /^#[0-9A-Fa-f]{6}$/.test(w.colour || "");
+  const scope = h("select", { "aria-label": "Which walls" }, h("option", { value: "one" }, "This wall"), h("option", { value: "all", selected: S.ed.wallScope === "all" }, "This face on every storey"));
+  scope.addEventListener("change", () => { S.ed.wallScope = scope.value; });
+  const send = colour => edSend({ op: "set_wall_colour", wall: w.id, colour, ...(scope.value === "all" ? { all_storeys: true } : {}) });
+  const { pick, hex } = colourPair(cur, `Colour of wall ${w.id}`, send);
+  return h("div", { class: "edadd" }, h("b", {}, "Wall colour"),
+    h("p", { class: "small muted", style: "margin:2px 0 0" }, own ? `This wall has its own colour, ${cur}.` : `It takes the wall colour, ${cur}.`),
+    h("div", { class: "crow wallc" }, pick, hex), h("label", { class: "small wallscope" }, "Which walls", scope),
+    h("div", { class: "row", style: "margin-top:8px;gap:8px" }, h("button", { type: "button", class: "btn wallset", onclick: () => send(hex.value.trim()) }, "Set"),
+      h("button", { type: "button", class: "btn quiet", onclick: () => send(null) }, "Clear")));
+}
+
 function edPlan() {
   const box = $("#edPlan");
   if (!box || !S.ed || !S.ed.model) { if (box) box.replaceChildren(); return; }
@@ -597,7 +694,12 @@ function edPlan() {
   name = name || S.ed.cut || names[0];
   const NS = "http://www.w3.org/2000/svg";
   const sv = (tag, a) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
-  const parts = S.ed.model.solids.filter(s => s.storey === name && ["wall", "door", "window", "stair"].includes(s.kind));
+  let parts = S.ed.model.solids.filter(s => s.storey === name && ["wall", "door", "window", "stair"].includes(s.kind));
+  // a door or window is several pieces (frame, glass, leaf); on a straight wall they make one box at frame depth
+  const pieces = {};
+  for (const s of parts) if ((s.kind === "door" || s.kind === "window") && s.shape === "box") (pieces[s.element] = pieces[s.element] || []).push(s);
+  parts = parts.filter(s => !pieces[s.element]).concat(Object.values(pieces).map(g => ({ kind: g[0].kind, element: g[0].element, shape: "box",
+    min: [0, 1, 2].map(k => Math.min(...g.map(s => s.min[k]))), max: [0, 1, 2].map(k => Math.max(...g.map(s => s.max[k]))) })));
   const fp = spec.footprint;
   const xs = fp.map(p => p[0]), ys = fp.map(p => p[1]);
   const x0 = Math.min(...xs) - 0.6, x1 = Math.max(...xs) + 0.6, y0 = Math.min(...ys) - 1.1, y1 = Math.max(...ys) + 0.6;
