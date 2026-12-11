@@ -354,19 +354,108 @@ def bridge_svg(s, units="m"):
     return _svg(W, H, b, "bridge elevation", _tb(s, "Side elevation", units))
 
 
-def drawing(spec, view=None, units="m"):
+# ---------------------------------------------------------------- building elevations
+ELEV_PREFIX = "elevation:"
+SIDES = ("front", "rear", "left", "right")
+ELEV_LABEL = {"front": "Front elevation", "rear": "Rear elevation", "left": "Left elevation", "right": "Right elevation"}
+STYLES = ("line", "colour")
+ELEV_WEIGHT = {"wall": 1.5, "roof": 1.5, "trim": 1.0, "steps": 1.0, "opening": 0.8}
+
+
+def elevation_side(view):
+    """'front' for the view 'elevation:front', else None."""
+    if isinstance(view, str) and view.startswith(ELEV_PREFIX) and view[len(ELEV_PREFIX):] in SIDES:
+        return view[len(ELEV_PREFIX):]
+    return None
+
+
+def elevation_svg(spec, side, units="m", style="line"):
+    """One elevation sheet. style "line": paper and ink only. style "colour": each part in its colour from the look, with ink lines."""
+    from . import elevation as EL        # here, not at the top: solids -> quantities -> drawings would be a loop
+    style = "colour" if style == "colour" else "line"
+    e = EL.elevation(spec, side, fills=style == "colour")
+    xs = [p[0] for ln in e["lines"] for p in (ln["a"], ln["b"])] + [e["extent"][0], e["extent"][2]]
+    ex0, ez0, ex1, ez1 = e["extent"]
+    s0, s1 = min(xs) - 1.0, max(xs) + 1.0          # the ground line runs 1 m past the building on each side
+    top = max([ez1] + [p[1] for ln in e["lines"] for p in (ln["a"], ln["b"])])
+    S = min(46.0, 700.0 / max(s1 - s0, top, 1.0))
+    ML, MT, MR, MB = 96.0, 78.0, 230.0, 84.0
+    W = ML + (s1 - s0) * S + MR
+    H = MT + top * S + MB
+
+    def P(s, z):
+        return (ML + (s - s0) * S, MT + (top - z) * S)
+
+    b = []
+    if style == "colour":
+        for f in e["fills"]:
+            pts = " ".join("%.1f,%.1f" % P(*q) for q in f["points"])
+            b.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.6" stroke-linejoin="round"/>' % (pts, f["colour"], f["colour"]))
+    for grp in ("opening", "steps", "trim", "roof", "wall"):
+        d = []
+        for ln in e["lines"]:
+            if ln["group"] == grp:
+                a, c = P(*ln["a"]), P(*ln["b"])
+                d.append("M%.1f %.1fL%.1f %.1f" % (a[0], a[1], c[0], c[1]))
+        if d:
+            b.append('<path d="%s" fill="none" stroke="%s" stroke-width="%.1f" stroke-linecap="round" data-group="%s"/>'
+                     % ("".join(d), INK, ELEV_WEIGHT[grp], grp))
+    g0, g1 = P(s0, 0), P(s1, 0)
+    b.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.6" data-group="ground"/>' % (g0[0], g0[1], g1[0], g1[1], INK))
+    for k in range(int((g1[0] - g0[0]) // 12)):                 # short ground hatch under the line
+        x = g0[0] + 6 + k * 12
+        b.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8"/>' % (x, g0[1] + 2, x - 6, g0[1] + 8, SOFT))
+    # overall width, under the ground line
+    a, c = P(ex0, 0), P(ex1, 0)
+    for x in (a[0], c[0]):
+        b.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8"/>' % (x, a[1] + 12, x, a[1] + 46, SOFT))
+    _dim(b, a[0], a[1] + 40, c[0], c[1] + 40, U.length(ex1 - ex0, units))
+    # overall height, on the left
+    a, c = P(ex0, 0), P(ex0, ez1)
+    lx = P(s0, 0)[0] - 30
+    b.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8"/>' % (c[0] - 6, c[1], lx - 6, c[1], SOFT))
+    _dim(b, lx, a[1], lx, c[1], U.length(ez1 - ez0, units))
+    # level marks, on the right
+    right = P(s1, 0)[0]
+    mx = right + 14
+    last = None
+    for z, label in e["levels"]:
+        y = P(0, z)[1]
+        b.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8" stroke-dasharray="4 3"/>'
+                 % (P(s1 - 1.0, 0)[0] + 6, y, mx, y, SOFT))
+        b.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"/>' % (mx, y, mx + 52, y, INK))
+        b.append('<path d="M%.1f %.1fl-5 -8h10z" fill="%s"/>' % (mx + 10, y, INK))
+        ty = y - 4 if last is None else min(y - 4, last - 15)
+        last = ty
+        b.append('<text x="%.1f" y="%.1f" %s %s font-size="11.5" fill="%s"><tspan font-weight="600">+%s</tspan> %s</text>'
+                 % (mx + 20, ty, FONT, HALO, INK, escape(U.length(z, units)), escape(label)))
+    b.append('<text x="24" y="28" %s font-size="13" fill="%s">%s. %s</text>' % (FONT, INK, escape(e["label"]), escape(EL.SEEN[side])))
+    note = "Levels are heights above finished ground. Hidden parts are not drawn."
+    if style == "colour":
+        note += " Colours as set in the look of the design."
+    b.append('<text x="24" y="46" %s font-size="11.5" fill="%s">%s</text>' % (FONT, SOFT, escape(note)))
+    view = e["label"] + (", colour" if style == "colour" else "")
+    return _svg(W, H, b, view, _tb(spec, view, units))
+
+
+def drawing(spec, view=None, units="m", style="line"):
     units = "ft" if units == "ft" else "m"
     if spec.get("kind") == "bridge":
         return bridge_svg(spec, units)
     if view == "site":
         return site_svg(spec, units)
+    side = elevation_side(view)
+    if side:
+        return elevation_svg(spec, side, units, style)
     return plan_svg(spec, view, units)
 
 
 def views(spec):
+    """Plans first, then the four elevations, then the site plan."""
     if spec.get("kind") == "bridge":
         return ["elevation"]
     v = [s["name"] for s in spec.get("storeys", []) if isinstance(s, dict) and isinstance(s.get("name"), str)]
+    v += [ELEV_PREFIX + s for s in SIDES]
     if spec.get("plot"):
         v.append("site")
     return v
@@ -376,4 +465,7 @@ VIEW_LABEL = {"elevation": "Side elevation", "site": "Site plan"}
 
 
 def view_label(v):
+    side = elevation_side(v)
+    if side:
+        return ELEV_LABEL[side]
     return VIEW_LABEL.get(v, "%s floor plan" % v)

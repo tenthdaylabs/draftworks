@@ -1,4 +1,5 @@
-"""Plain ASCII DXF (AutoCAD R12 format) for plans, the site plan and the bridge elevation. Pure Python.
+"""Plain ASCII DXF (AutoCAD R12 format) for plans, the four building elevations, the site plan and the bridge elevation.
+Pure Python.
 
 R12 is the oldest and widest-read DXF flavour, meant for LibreCAD, AutoCAD, QCAD and BricsCAD.
 So far these files have only been read back and audited with ezdxf.
@@ -9,14 +10,16 @@ import time
 
 from .geom import poly_area, poly_bbox
 from .rules import outer_footprint, plot_numbers, room_clear, stair_geometry, wall_len, wall_t
-from .drawings import bridge_layout, wall_pieces
+from .drawings import bridge_layout, elevation_side, wall_pieces
 
 # name: ACI colour (3 green, 4 cyan, 5 blue, 7 black/white, 8 and 9 greys)
 LAYERS = {
     "A-WALL": 7, "A-DOOR": 3, "A-GLAZ": 4, "A-STAIR": 5, "A-ROOM-NAME": 7, "A-ROOM-AREA": 8,
     "A-DIMS": 8, "A-PLOT": 7, "A-SETBACK": 3, "A-FOOTPRINT": 7, "A-ROAD": 9,
     "B-DECK": 3, "B-PIER": 7, "B-PYLON": 7, "B-CABLE": 4, "B-TRUSS": 5, "B-GROUND": 8, "TITLE": 7,
+    "A-ELEV-WALL": 7, "A-ELEV-ROOF": 8, "A-ELEV-TRIM": 5, "A-ELEV-STEP": 9, "A-ELEV-OPEN": 4, "A-ELEV-GRND": 7, "A-ELEV-LEVEL": 3,
 }
+ELEV_LAYER = {"wall": "A-ELEV-WALL", "roof": "A-ELEV-ROOF", "trim": "A-ELEV-TRIM", "steps": "A-ELEV-STEP", "opening": "A-ELEV-OPEN"}
 DASHED = {"A-SETBACK"}
 
 
@@ -231,9 +234,50 @@ def bridge_dxf(s):
     return d.tostring()
 
 
+# ---------------------------------------------------------------- building elevations
+def elevation_dxf(spec, side):
+    """An elevation in metres: x across the sheet from the building's left edge, y the height above ground.
+    Hidden parts are left out (shared/elevation.py). A closed outline is one closed polyline; the rest are lines."""
+    from . import elevation as EL
+    e = EL.elevation(spec, side)
+    ex0, ez0, ex1, ez1 = e["extent"]
+    d = Dxf()
+
+    def P(p):
+        return (p[0] - ex0, p[1])
+    in_loop = set()
+    for lp in e["loops"]:
+        d.poly(ELEV_LAYER[lp["group"]], [P(p) for p in lp["points"]])
+        in_loop.update(lp["lines"])
+    for i, ln in enumerate(e["lines"]):
+        if i not in in_loop:
+            d.line(ELEV_LAYER[ln["group"]], P(ln["a"]), P(ln["b"]))
+    xs = [P(p)[0] for ln in e["lines"] for p in (ln["a"], ln["b"])] + [0.0, ex1 - ex0]
+    g0, g1 = min(xs) - 1.0, max(xs) + 1.0
+    d.line("A-ELEV-GRND", (g0, 0.0), (g1, 0.0))
+    W, H = ex1 - ex0, ez1
+    d.dim((W, 0.0), (0.0, 0.0), "%.2f" % W, 0.9, 0.18)
+    d.dim((g0 - 0.3, 0.0), (g0 - 0.3, H), "%.2f" % H, 0.6, 0.18)
+    mx, last = g1 + 0.4, None
+    for z, label in e["levels"]:
+        d.line("A-ELEV-LEVEL", (g1 - 0.9, z), (mx + 1.6, z))
+        d.poly("A-ELEV-LEVEL", [(mx + 0.3, z), (mx + 0.18, z + 0.2), (mx + 0.42, z + 0.2)])
+        ty = z + 0.06 if last is None else max(z + 0.06, last + 0.32)
+        last = ty
+        txt = "+%.2f %s" % (z, label)
+        d.text("A-ELEV-LEVEL", (mx + 0.6, ty), 0.16, txt)
+        d._grow((mx + 0.6 + 0.16 * 0.62 * len(txt), ty))          # keep the title clear of the level text
+    d.text("A-ELEV-LEVEL", (0.0, H + 0.9), 0.22, "%s. %s" % (e["label"], EL.SEEN[side]))
+    d.title(spec.get("name", "Design"), e["label"], 0.22)
+    return d.tostring()
+
+
 def dxf(spec, view=None):
     if spec.get("kind") == "bridge":
         return bridge_dxf(spec)
     if view == "site":
         return site_dxf(spec)
+    side = elevation_side(view)
+    if side:
+        return elevation_dxf(spec, side)
     return plan_dxf(spec, view or spec["storeys"][0]["name"])
