@@ -158,3 +158,15 @@ def test_look_edits_through_the_server(base):
     assert next(w for w in s["walls"] if w["id"] == "F1_S")["colour"] == "#4A6B5A"
     code, log = call(base, "/api/projects/%s/edits" % pid)
     assert log["entries"][-1]["description"] == "Spec replaced"
+
+
+def test_the_description_is_in_the_units_of_the_request_and_the_log_keeps_it(base):
+    pid, _ = new_project(base)
+    code, r = call(base, "/api/projects/%s/edit?units=ft" % pid, "POST", {"op": "move_wall", "wall": "GF_E", "distance": 0.3048})
+    assert code == 200 and r["description"].startswith("Moved wall GF_E 1' 0\" outward.")
+    code, r = call(base, "/api/projects/%s/edit" % pid, "POST", {"op": "set_sunshades", "on": True, "depth": 0.6})
+    assert code == 200 and r["description"] == "Sunshades on, 0.60 m deep (was on, 0.50 m)."
+    code, log = call(base, "/api/projects/%s/edits" % pid)
+    assert [e["description"].split(".")[0] for e in log["entries"]] == ["Moved wall GF_E 1' 0\" outward", "Sunshades on, 0"]
+    code, r = call(base, "/api/projects/%s/edit?units=ft" % pid, "POST", {"op": "set_parapet", "height": 7})
+    assert code == 400                                       # a refusal of check_op keeps the operation's own unit, metres

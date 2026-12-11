@@ -38,6 +38,7 @@ result = edits.apply(spec, {"op": "move_wall", "wall": "GF_E", "distance": 0.3})
 ```
 
 - `op` is the operation as it was used, with lengths rounded to 1 mm.
+- `description` is written in the project's units: `edits.apply(spec, op, units="ft")` gives "Moved wall GF_E 1' 0\" outward." for a distance of 0.3048 m. The operation itself is always in metres. Interior walls move "to the left", "to the right", "towards the front" or "towards the back", as seen standing at the front of the building. The edit log keeps each sentence as it was written at the time.
 - `changed` lists the ids of everything the edit changed (see [Element ids](#element-ids)).
 - `issues` is the full rule check of the new spec, from `shared/rules.py`, with its levels, codes and wording.
 - `new_issues` is the part of `issues` that was not there before the edit (a new finding, or the same finding with a new number).
@@ -144,7 +145,7 @@ Every accepted edit writes these ids into the spec it returns (and says so in `n
 | Field | Type | Meaning |
 |---|---|---|
 | `wall` | wall id | The wall to move. |
-| `distance` | m, -20 to 20, not 0 | Square to the wall. Exterior walls: positive is outward. Interior walls: positive moves a wall that runs along y towards +x, and a wall that runs along x towards +y. |
+| `distance` | m, -20 to 20, not 0 | Square to the wall. Exterior walls: positive is outward. Interior walls, as seen from the front: positive moves a wall that runs front to back to the right (towards +x), and a wall that runs side to side towards the back (towards +y). The description says it in those plain words. |
 
 - An **exterior** wall moves the whole face of the building: the footprint edge it sits on, and every wall on that edge on every storey. The footprint is shared by all storeys, so moving one storey's wall alone would leave the slabs out of step.
 - An **interior** wall moves on its own storey only.
@@ -443,13 +444,13 @@ Windows and doors are built as the engine builds them: frame pieces (part `frame
 |---|---|---|
 | `GET /api/edits/schema` (also `/api/projects/<id>/edits/schema`) | | `edits.schema()` |
 | `GET /api/projects/<id>/solids` | | `{"solids", "volumes", "bounds", "look"}`. `look` is `look.summary(spec)`: every part with its colour and whether it has its own, the palettes, the colour of each wall, the feature walls, and the elevation kit with its limits. 400 for a bridge, or when the structure checks fail (as for quantities). |
-| `POST /api/projects/<id>/edit` | one operation | 200: the accepted result without `spec`, plus `spec`, `log` (as `log_view`) and `model` (solids, volumes, bounds, look). 400: the refusal, plus `log`. |
+| `POST /api/projects/<id>/edit` (optional `?units=ft`, also on the two assist paths) | one operation | 200: the accepted result without `spec`, plus `spec`, `log` (as `log_view`) and `model` (solids, volumes, bounds, look). 400: the refusal, plus `log`. |
 | `POST /api/projects/<id>/undo` | | 200: `{"ok", "description", "entry", "issues", "spec", "log", "model"}`. 400: `{"ok": false, "error": "Nothing to undo.", "log"}`. |
 | `POST /api/projects/<id>/redo` | | The same as undo. |
 | `GET /api/projects/<id>/edits` | | `log_view` of the log. |
 | `GET /api/assist/status` | | `{"key", "ends", "model", "service", "credits_mail", "limits"}`: whether an access key is set and its last four characters, never the key. |
 | `POST /api/assist/key` | `{"key": "..."}`, or `{"key": null}` to remove it | The status. The key is written to `assist.key`, not to `config.json`. 400 for something that is not a key. |
-| `POST /api/projects/<id>/assist` | `{"text", "options": 1 to 3, "geometry": false}` | `{"proposal", "model", "note", "cannot", "options", "dropped", "repaired", "geometry"}`. Each option has `title`, `why`, `accepted` (operation and description), `refused` (operation and reason), `new_issues` and `model` (solids, volumes, bounds, look). Nothing is saved; the options are kept in memory for 30 minutes. Errors: 400 (no key, text empty or over 500 characters, not a building), 402 (credits used up), 429 (busy), 504 (timeout), 502 (no connection, unreadable answer, other service errors), each with `error` in plain words and a `code`. |
+| `POST /api/projects/<id>/assist` | `{"text", "options": 1 to 3, "geometry": false}` | `{"proposal", "model", "note", "cannot", "left_out", "options", "dropped", "repaired", "geometry"}`. `left_out` is the model's sentence on the part of the request it did not do, or null. Each option has `title`, `why`, `partial` (true when any of its operations was left out), `accepted` (operation and description), `refused` (operation and reason), `new_issues` and `model` (solids, volumes, bounds, look). Nothing is saved; the options are kept in memory for 30 minutes. Errors: 400 (no key, text empty or over 500 characters, not a building), 402 (credits used up), 429 (busy), 504 (timeout), 502 (no connection, unreadable answer, other service errors), each with `error` in plain words and a `code`. |
 | `POST /api/projects/<id>/assist/use` | `{"proposal", "option"}` | What an edit returns, with one `assist` entry in the log. 400 when the proposal is unknown, too old or for another design, or when an operation no longer fits the design. |
 
 The `assist` paths and the key path answer only when the request's Host, and Origin when sent, name this computer (127.0.0.1, localhost or [::1]); otherwise 403.

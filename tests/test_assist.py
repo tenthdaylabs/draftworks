@@ -450,3 +450,9 @@ def test_a_colour_that_changes_nothing_visible_says_so():
     assert d.startswith("Pinned wall GF_S to %s, the colour it already shows, so nothing changes now." % look.colour(s, "wall"))
     d = edits.apply(s, {"op": "set_colour", "part": "band", "colour": "#2F5545"})["description"]
     assert d == "Set the colour of the floor bands to #2F5545 (was %s)." % look.colour(s, "accent")
+
+
+def test_descriptions_of_an_option_follow_the_project_units():
+    r = assist.propose(house(), "bands", 1, assist.FakeClient([answer(("Bands", [{"op": "set_bands", "on": True, "height": 0.3048, "projection": None}]))]),
+                       units="ft")
+    assert r["options"][0]["accepted"][0]["description"] == "Floor bands on at 1 upper floor, 1' 0\" high and 0' 3\" proud of the wall."

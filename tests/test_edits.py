@@ -165,7 +165,7 @@ def test_move_interior_wall_stretches_the_walls_that_meet_it():
     r = ok(spec, {"op": "move_wall", "wall": "GF_mid", "distance": 0.2})
     s = r["spec"]
     ys = wall(spec, "GF_mid")["start"][1]
-    assert r["description"] == "Moved wall GF_mid 0.20 m towards +y."
+    assert r["description"] == "Moved wall GF_mid 0.20 m towards the back."
     assert wall(s, "GF_mid")["start"] == [0, pytest.approx(ys + 0.2)]
     assert wall(s, "GF_front")["end"][1] == pytest.approx(ys + 0.2)                   # ends on mid: stretched
     assert wall(s, "GF_back1")["start"][1] == pytest.approx(ys + 0.2)                 # starts on mid: shortened
@@ -420,3 +420,30 @@ def test_changes_outside_the_log_become_a_replace_entry():
     assert edits.stable_dump(u["spec"]) == edits.stable_dump(r["spec"])
     u = edits.undo(u["log"], u["spec"])
     assert edits.stable_dump(u["spec"]) == edits.stable_dump(spec)
+
+
+def test_descriptions_in_feet_and_inches_and_plain_directions():
+    s = generate.generate("building", {})
+    r = edits.apply(s, {"op": "move_wall", "wall": "GF_E", "distance": 0.3048}, units="ft")
+    assert r["description"].startswith("Moved wall GF_E 1' 0\" outward.")
+    r = edits.apply(s, {"op": "set_bands", "on": True}, units="ft")
+    assert r["description"] == "Floor bands on at 1 upper floor, 1' 0\" high and 0' 3\" proud of the wall."
+    ids = edits.rules.opening_ids(s)
+    r = edits.apply(s, {"op": "add_opening", "wall": "GF_W", "offset": 0.1524, "width": 0.3048, "height": 0.3048, "sill": 1.8, "fill": "vent"}, units="ft")
+    assert " 1' 0\" x 1' 0\" on wall GF_W, 0' 6\" from its start" in r["description"]
+    r = edits.apply(s, {"op": "set_storey_height", "storey": "GF", "height": 30}, units="ft")
+    assert not r["ok"]
+    mid = next(w for w in s["walls"] if w["id"] == "GF_mid")
+    assert mid["start"][1] == mid["end"][1]                   # runs side to side, so it moves to the front or the back
+    assert edits.apply(s, {"op": "move_wall", "wall": "GF_mid", "distance": -0.2})["description"].startswith("Moved wall GF_mid 0.20 m towards the front.")
+    assert "towards the back" in edits.apply(s, {"op": "move_wall", "wall": "GF_mid", "distance": 0.2}, units="ft")["description"]
+    for w in s["walls"]:
+        if w.get("type") != "ext" and w["start"][0] == w["end"][0]:
+            r = edits.apply(s, {"op": "move_wall", "wall": w["id"], "distance": 0.1})
+            if r["ok"]:
+                assert " to the right." in r["description"] and "+x" not in r["description"]
+                break
+    else:
+        raise AssertionError("no front to back interior wall that can move")
+    # the metres default is unchanged, and the unit does not leak into the next call
+    assert edits.apply(s, {"op": "move_wall", "wall": "GF_E", "distance": 0.3})["description"].startswith("Moved wall GF_E 0.30 m outward.")
