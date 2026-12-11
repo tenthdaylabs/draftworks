@@ -88,9 +88,10 @@ def beam(bm, a, b, w, h=None, mi=0):
         v.co = M @ v.co
 
 
-def grid_solid(bm, us, vs, solid, t, mi=0):
+def grid_solid(bm, us, vs, solid, t, mi=0, start_mi=None):
     """Wall with holes as explicit topology. us, vs are sorted cut positions, solid[i][j] says
-    whether cell (us[i]..us[i+1], vs[j]..vs[j+1]) is filled. Local frame: x along, z up, y thickness."""
+    whether cell (us[i]..us[i+1], vs[j]..vs[j+1]) is filled. Local frame: x along, z up, y thickness.
+    start_mi, when given, is the material index of the end face at us[0] (a corner that shows on the face of the wall before)."""
     nu, nv = len(us) - 1, len(vs) - 1
     cache = {}
 
@@ -110,7 +111,8 @@ def grid_solid(bm, us, vs, solid, t, mi=0):
             bm.faces.new((V(i, j, -1), V(i + 1, j, -1), V(i + 1, j + 1, -1), V(i, j + 1, -1))).material_index = mi
             bm.faces.new((V(i + 1, j, 1), V(i, j, 1), V(i, j + 1, 1), V(i + 1, j + 1, 1))).material_index = mi
             if not filled(i - 1, j):
-                bm.faces.new((V(i, j, 1), V(i, j, -1), V(i, j + 1, -1), V(i, j + 1, 1))).material_index = mi
+                bm.faces.new((V(i, j, 1), V(i, j, -1), V(i, j + 1, -1), V(i, j + 1, 1))).material_index = \
+                    start_mi if (i == 0 and start_mi is not None) else mi
             if not filled(i + 1, j):
                 bm.faces.new((V(i + 1, j, -1), V(i + 1, j, 1), V(i + 1, j + 1, 1), V(i + 1, j + 1, -1))).material_index = mi
             if not filled(i, j - 1):
