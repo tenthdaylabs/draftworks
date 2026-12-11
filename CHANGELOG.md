@@ -8,8 +8,11 @@ Added
 - `shared/solids.py`: the building as boxes and prisms, worked out in Python from the spec, with volumes by kind. It follows the engine's geometry. Wall and slab volumes agree with the quantities within 1 percent on every starting point, 48 random designs and after every kind of edit.
 - Server paths: `GET /api/projects/<id>/solids`, `GET /api/edits/schema`, `POST /api/projects/<id>/edit`, `/undo`, `/redo`, `GET /api/projects/<id>/edits`.
 - Openings can carry an `id`. Older specs get `<wall id>.o<n>` and load as before. The rules give an error when two openings share an id.
+- Guideline `wall_at_opening`: an interior wall that meets another wall where a door or window is (its centre line inside the opening, or its face more than 50 mm into it). Rule of thumb.
 
 Changed
+- The edit log keeps one copy of the current spec and, per entry, only the values that entry changed. At most 200 entries are kept; older ones are dropped and counted. Logs in the first format still load.
+- A duplicated design starts with an empty edit log (it already did; now documented and tested).
 - Saving a spec with PUT adds a "Spec replaced" entry to the edit log when the spec changed, so undo can step back over it.
 
 Not covered yet

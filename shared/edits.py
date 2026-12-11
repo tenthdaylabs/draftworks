@@ -732,39 +732,148 @@ def apply(spec, op):
 
 
 # ---------------------------------------------------------------- edit log
+# Version 2 keeps one full copy of the current spec ("head") and, per entry, only the values the
+# entry changed ("patch": a list of {"path", "old", "new"}; "old" or "new" is left out where the key
+# did not exist). Undo puts the old values back and redo the new ones, so both give back the same
+# JSON exactly. At most MAX_ENTRIES entries are kept; older ones are dropped and counted in "dropped".
+# Version 1 logs (the whole spec before and after each entry) still load: they are turned into
+# version 2 when read.
+MAX_ENTRIES = 200
+
+
 def stable_dump(spec):
     """The form two specs are compared in: sorted keys, no spaces."""
     return json.dumps(spec, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def new_log():
-    return {"format": LOG_FORMAT, "version": 1, "position": 0, "entries": []}
+    return {"format": LOG_FORMAT, "version": 2, "position": 0, "head": None, "dropped": 0, "entries": []}
+
+
+def _same(a, b):
+    """Equal as JSON: 3 and 3.0, 1 and true, 0.0 and -0.0 are different."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, float):
+        return repr(a) == repr(b)
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def diff(before, after, path=()):
+    """The changes that turn before into after: a list of {"path", "old", "new"}. Lists of the same length
+    are compared item by item. In a list that changed length, the items between the common start and end are
+    removed (only "old") and the new ones inserted (only "new")."""
+    if isinstance(before, dict) and isinstance(after, dict):
+        out = []
+        for k in before:
+            if k not in after:
+                out.append({"path": list(path) + [k], "old": copy.deepcopy(before[k])})
+            else:
+                out += diff(before[k], after[k], tuple(path) + (k,))
+        for k in after:
+            if k not in before:
+                out.append({"path": list(path) + [k], "new": copy.deepcopy(after[k])})
+        return out
+    if isinstance(before, list) and isinstance(after, list):
+        if len(before) == len(after):
+            out = []
+            for i, (x, y) in enumerate(zip(before, after)):
+                out += diff(x, y, tuple(path) + (i,))
+            return out
+        # a list that changed length: keep the common start and end, remove the middle items and insert the new ones
+        p = 0
+        while p < min(len(before), len(after)) and _same(before[p], after[p]):
+            p += 1
+        q = 0
+        while q < min(len(before), len(after)) - p and _same(before[-1 - q], after[-1 - q]):
+            q += 1
+        out = [{"path": list(path) + [p], "old": copy.deepcopy(x)} for x in before[p:len(before) - q]]
+        out += [{"path": list(path) + [p + j], "new": copy.deepcopy(y)} for j, y in enumerate(after[p:len(after) - q])]
+        return out
+    if _same(before, after):
+        return []
+    return [{"path": list(path), "old": copy.deepcopy(before), "new": copy.deepcopy(after)}]
+
+
+def patch(spec, changes, side):
+    """Apply a diff to a copy of spec. side "new" goes forward (redo), "old" goes back (undo)."""
+    spec = copy.deepcopy(spec)
+    seq = changes if side == "new" else list(reversed(changes))
+    for c in seq:
+        path = c["path"]
+        if not path:
+            spec = copy.deepcopy(c[side])
+            continue
+        parent = spec
+        for k in path[:-1]:
+            parent = parent[k]
+        k = path[-1]
+        if side not in c:
+            del parent[k]                                     # a dict key, or a list item, that did not exist on this side
+        elif isinstance(parent, list) and ("old" not in c or "new" not in c):
+            parent.insert(k, copy.deepcopy(c[side]))          # a list item that exists on this side only
+        else:
+            parent[k] = copy.deepcopy(c[side])
+    return spec
+
+
+def _upgrade(log):
+    """A version 1 log (whole specs in each entry) as version 2. Version 2 logs come back as a copy."""
+    log = copy.deepcopy(log)
+    if log.get("version", 1) >= 2:
+        log.setdefault("dropped", 0)
+        return log
+    p = log["position"]
+    es = log["entries"]
+    head = (es[p - 1]["after"] if p else es[0]["before"]) if es else None
+    entries = []
+    for e in es:
+        ne = {k: v for k, v in e.items() if k not in ("before", "after")}
+        ne["patch"] = diff(e["before"], e["after"])
+        entries.append(ne)
+    return {"format": LOG_FORMAT, "version": 2, "position": p, "head": head, "dropped": 0, "entries": entries}
 
 
 def valid_log(log):
-    return (isinstance(log, dict) and log.get("format") == LOG_FORMAT and isinstance(log.get("entries"), list)
-            and isinstance(log.get("position"), int) and 0 <= log["position"] <= len(log["entries"])
-            and all(isinstance(e, dict) and "before" in e and "after" in e for e in log["entries"]))
+    if not (isinstance(log, dict) and log.get("format") == LOG_FORMAT and isinstance(log.get("entries"), list)
+            and isinstance(log.get("position"), int) and 0 <= log["position"] <= len(log["entries"])):
+        return False
+    if log.get("version", 1) >= 2:
+        return "head" in log and all(isinstance(e, dict) and isinstance(e.get("patch"), list) for e in log["entries"])
+    return all(isinstance(e, dict) and "before" in e and "after" in e for e in log["entries"])
+
+
+def _ready(log):
+    return _upgrade(log) if valid_log(log) else new_log()
 
 
 def record(log, before, after, kind, description, op=None, changed=None, when=None):
-    """Add an entry after the current position. Entries that could be redone are dropped. Returns a new log."""
-    log = copy.deepcopy(log) if valid_log(log) else new_log()
+    """Add an entry after the current position. Entries that could be redone are dropped, and the oldest
+    entries beyond MAX_ENTRIES. Returns a new log."""
+    log = _ready(log)
     entries = log["entries"][:log["position"]]
-    entries.append({"n": len(entries) + 1, "kind": kind, "op": op, "description": description, "changed": list(changed or []),
-                    "time": round(time.time() if when is None else when, 3),
-                    "before": copy.deepcopy(before), "after": copy.deepcopy(after)})
+    last = entries[-1]["n"] if entries else log["dropped"]
+    entries.append({"n": last + 1, "kind": kind, "op": op, "description": description, "changed": list(changed or []),
+                    "time": round(time.time() if when is None else when, 3), "patch": diff(before, after)})
+    extra = len(entries) - MAX_ENTRIES
+    if extra > 0:
+        entries = entries[extra:]
+        log["dropped"] += extra
     log["entries"] = entries
     log["position"] = len(entries)
+    log["head"] = copy.deepcopy(after)
     return log
 
 
 def expected(log):
     """The spec the log says is current, or None for an empty log."""
-    if not valid_log(log) or not log["entries"]:
+    if not valid_log(log):
         return None
-    p = log["position"]
-    return log["entries"][p - 1]["after"] if p else log["entries"][0]["before"]
+    return _upgrade(log)["head"]
 
 
 def in_step(log, spec):
@@ -775,7 +884,7 @@ def in_step(log, spec):
 def sync(log, spec, description="Spec changed outside the edit log"):
     """If the spec is not what the log expects, add a replace entry so undo can step back over the change."""
     if in_step(log, spec):
-        return log if valid_log(log) else new_log()
+        return _ready(log)
     return record(log, expected(log), spec, "replace", description)
 
 
@@ -794,10 +903,11 @@ def undo(log, spec):
         return {"ok": False, "error": "Nothing to undo."}
     if not in_step(log, spec):
         return {"ok": False, "error": "The spec changed outside the edit log. Record that change first (sync)."}
-    log = copy.deepcopy(log)
+    log = _upgrade(log)
     e = log["entries"][log["position"] - 1]
     log["position"] -= 1
-    return {"ok": True, "log": log, "spec": copy.deepcopy(e["before"]), "description": "Undid: " + e["description"], "entry": e["n"]}
+    log["head"] = patch(log["head"], e["patch"], "old")
+    return {"ok": True, "log": log, "spec": copy.deepcopy(log["head"]), "description": "Undid: " + e["description"], "entry": e["n"]}
 
 
 def redo(log, spec):
@@ -805,17 +915,18 @@ def redo(log, spec):
         return {"ok": False, "error": "Nothing to redo."}
     if not in_step(log, spec):
         return {"ok": False, "error": "The spec changed outside the edit log. Record that change first (sync)."}
-    log = copy.deepcopy(log)
+    log = _upgrade(log)
     e = log["entries"][log["position"]]
     log["position"] += 1
-    return {"ok": True, "log": log, "spec": copy.deepcopy(e["after"]), "description": "Redid: " + e["description"], "entry": e["n"]}
+    log["head"] = patch(log["head"], e["patch"], "new")
+    return {"ok": True, "log": log, "spec": copy.deepcopy(log["head"]), "description": "Redid: " + e["description"], "entry": e["n"]}
 
 
 def log_view(log):
-    """The log without the stored specs: what a screen needs to list it."""
-    if not valid_log(log):
-        log = new_log()
+    """The log without the stored specs and patches: what a screen needs to list it."""
+    log = _ready(log)
     p = log["position"]
     return {"position": p, "can_undo": p > 0, "can_redo": p < len(log["entries"]),
+            "limit": MAX_ENTRIES, "dropped": log["dropped"],
             "entries": [{k: e.get(k) for k in ("n", "kind", "op", "description", "changed", "time")} | {"applied": i < p}
                         for i, e in enumerate(log["entries"])]}

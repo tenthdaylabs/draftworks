@@ -42,6 +42,7 @@ G = {
     "footpath_min": 1.5,        # IRC:5-2015, 104.3.6
     "clear_road": 5.5,          # IRC:5-2015, 104.4.2.1 (urban; 5.0 m non-urban)
     "clear_rail": 6.5,          # rule of thumb, see docs/RULES.md
+    "wall_into_opening": 0.05,  # rule of thumb, see docs/RULES.md
     "clear_river": 1.5,         # IRC:5-2015, 106.8.2 top row, but measured from the ground here
 }
 
@@ -301,6 +302,50 @@ def room_window_area(spec, r):
     return total
 
 
+def walls_of_opening(spec):
+    """Opening id -> the id of the wall it is on."""
+    return {oid: o.get("wall") for oid, o in zip(opening_ids(spec), spec.get("openings") or [])}
+
+
+def walls_at_openings(spec):
+    """(interior wall id, opening id) for every interior wall that meets or crosses another wall on its storey
+    inside the span of an opening on that wall. The span of the interior wall along the other wall is its own
+    thickness, widened for a wall that meets at a slant. A wall face that reaches 50 mm or less into the opening
+    is left alone (a door frame beside a partition); its centre line inside the opening always counts. Exterior walls are left out: they meet at the corners,
+    and an opening needs 50 mm of wall there anyway."""
+    walls = [w for w in spec.get("walls", []) if isinstance(w, dict)]
+    found = []
+    for oid, o in zip(opening_ids(spec), spec.get("openings") or []):
+        X = next((w for w in walls if w.get("id") == o.get("wall")), None)
+        if X is None:
+            continue
+        L = wall_len(X)
+        if L <= 0:
+            continue
+        ux, uy = (X["end"][0] - X["start"][0]) / L, (X["end"][1] - X["start"][1]) / L
+        a, b = o["offset"], o["offset"] + o["width"]
+        for W in walls:
+            if W is X or W.get("type") == "ext" or W.get("storey") != X.get("storey"):
+                continue
+            Lw = wall_len(W)
+            if Lw <= 0:
+                continue
+            vx, vy = (W["end"][0] - W["start"][0]) / Lw, (W["end"][1] - W["start"][1]) / Lw
+            sin = ux * vy - uy * vx
+            if abs(sin) < 1e-6:
+                continue                                    # parallel: never crosses
+            dx, dy = W["start"][0] - X["start"][0], W["start"][1] - X["start"][1]
+            t = (dx * vy - dy * vx) / sin                   # along X, from its start
+            s_ = (dx * uy - dy * ux) / sin                  # along W, from its start
+            if not (-1e-3 <= t <= L + 1e-3 and -1e-3 <= s_ <= Lw + 1e-3):
+                continue
+            half = wall_t(W) / 2 / abs(sin)
+            overlap = min(b, t + half) - max(a, t - half)
+            if a + 1e-3 < t < b - 1e-3 or overlap > G["wall_into_opening"] + 1e-6:
+                found.append((W["id"], oid))
+    return found
+
+
 def outer_footprint(spec):
     """Footprint at the outer face of the exterior walls (walls are centred on the footprint line)."""
     return offset_polygon(spec["footprint"], WALL_T["ext"] / 2)
@@ -382,6 +427,9 @@ def _building(s, out):
                        % ("Main door" if main else "Door", o["width"], mn), tag)
             if o["height"] < G["door_height"] - 1e-6:
                 _issue(out, "warn", "door_height", "Door is %.2f m high. Guideline minimum is %.1f m." % (o["height"], G["door_height"]), tag)
+    for wid, oid in walls_at_openings(s):
+        _issue(out, "warn", "wall_at_opening", "Interior wall %s meets wall %s where opening %s is, so it stands in front of that opening."
+               % (wid, walls_of_opening(s)[oid], oid), oid)
     for r in s.get("rooms", []):
         tag = "%s (%s)" % (r.get("name", "room"), r.get("storey", ""))
         if r.get("storey") not in names:

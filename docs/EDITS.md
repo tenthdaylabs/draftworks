@@ -59,6 +59,7 @@ Nothing changes. `element` is the id the message is about.
 - **Refusal**: the operation cannot be carried out, or the new spec would fail a rule at level `error` that stops drawings, quantities or a build. The one exception is the plot setback rules (next point).
 - **Accepted with findings**: the new spec is well formed, but a guideline warns, or a plot rule fails (a setback line crossed, coverage or FSI over the limit you typed). The edit is applied and the findings come back in `issues` and `new_issues`. A crossed setback keeps its level `error` from `shared/rules.py`, so a build stays blocked until it is fixed, but the edit is kept.
 - If the spec already had an error before the edit, the edit is not refused for that same error.
+- An interior wall that ends up standing in front of a door or window on another wall (for example after `move_wall`) is accepted, with the guideline finding `wall_at_opening` that names the wall and the opening. See docs/RULES.md.
 
 Refusal codes (also in `edits.schema()["refusal_codes"]`):
 
@@ -230,18 +231,25 @@ Exterior walls are refused: the corners, the footprint offset and the slab edges
 The log is plain JSON, kept by the server as `projects/<id>/edits.json`:
 
 ```json
-{"format": "sheetzero-edit-log", "version": 1, "position": 1,
+{"format": "sheetzero-edit-log", "version": 2, "position": 1, "dropped": 0,
+ "head": {"...": "the spec at the current position"},
  "entries": [{"n": 1, "kind": "edit", "op": {"...": "..."}, "description": "...", "changed": ["..."],
-              "time": 1796960757.673, "before": {"...": "spec"}, "after": {"...": "spec"}}]}
+              "time": 1796960757.673,
+              "patch": [{"path": ["walls", 1, "start", 0], "old": 10.0, "new": 10.3}, "..."]}]}
 ```
 
 - `entries[:position]` are applied; the rest can be redone. A new edit drops the entries that could be redone.
-- Each entry keeps the whole spec before and after, so undo gives back the earlier spec exactly (the same JSON, key for key and number for number).
+- `head` is the one full copy of the spec, as it is at `position`.
+- Each entry keeps only what it changed, in `patch`: the path to each changed value, with its value before (`old`) and after (`new`). A key or list item that did not exist on one side has no `old` or no `new`. Undo puts the `old` values back into `head`, redo the `new` ones, so both give back the earlier spec exactly (the same JSON, key for key and number for number, compared with `stable_dump`). A move of an exterior wall on "House, ground plus one" is about 1.3 KB; the first edit on a spec also writes the opening ids, about 3.5 KB.
+- At most 200 entries are kept (`edits.MAX_ENTRIES`). When a new entry would make 201, the oldest is dropped and `dropped` counts it. Undo stops at the oldest entry still kept. The log view and the 3D model tab say when older entries were dropped.
 - `kind` is `edit` for an operation, or `replace` when the spec was replaced in another way.
+- Version 1 logs, written before 11 December 2026, kept the whole spec before and after each entry. They still load: they are turned into version 2 the first time they are read, and written back in version 2 on the next change.
 
-Functions: `new_log()`, `log_apply(log, spec, op)` returns `(log, result)`, `undo(log, spec)`, `redo(log, spec)`, `sync(log, spec)`, `record(...)`, `log_view(log)` (the log without the stored specs, for a screen), `stable_dump(spec)` (the form specs are compared in).
+Functions: `new_log()`, `log_apply(log, spec, op)` returns `(log, result)`, `undo(log, spec)`, `redo(log, spec)`, `sync(log, spec)`, `record(...)`, `log_view(log)` (the log without the stored spec and patches, for a screen; it also gives `limit` and `dropped`), `stable_dump(spec)` (the form specs are compared in), `diff(before, after)` and `patch(spec, changes, side)`.
 
 `undo` and `redo` refuse when the spec is not the one the log expects. `sync` first records such an outside change as a `replace` entry, so it can be undone like any edit.
+
+**Duplicating a design** copies its spec only. The copy starts with an empty edit log: its history begins at the spec it was copied from. The original keeps its own log.
 
 ## The 3D model in Python
 
