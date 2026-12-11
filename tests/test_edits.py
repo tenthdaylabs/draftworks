@@ -8,7 +8,7 @@ import random
 
 import pytest
 
-from shared import edits, generate, quantities, rules, solids
+from shared import edits, generate, look, quantities, rules, solids
 from scripts.evaluate import random_building
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -337,7 +337,16 @@ def test_random_edits_never_leave_a_broken_spec():
                   "resize_opening": lambda: {"opening": rnd.choice(ids), "width": rnd.uniform(0.5, 2)},
                   "remove_opening": lambda: {"opening": rnd.choice(ids)},
                   "set_storey_height": lambda: {"storey": rnd.choice(spec["storeys"])["name"], "height": rnd.uniform(2.6, 3.6)},
-                  "set_wall_thickness": lambda: {"wall": rnd.choice(walls), "thickness": rnd.choice([0.1, 0.15, 0.2])}}[k]()
+                  "set_wall_thickness": lambda: {"wall": rnd.choice(walls), "thickness": rnd.choice([0.1, 0.15, 0.2])},
+                  "set_colour": lambda: {"part": rnd.choice(look.PART_NAMES), "colour": rnd.choice([None, "#2F5545", "#E6E9E4"])},
+                  "set_wall_colour": lambda: {"wall": rnd.choice(walls), "colour": rnd.choice([None, "#2F5545"]),
+                                              "all_storeys": rnd.choice([True, False])},
+                  "apply_palette": lambda: {"palette": rnd.choice(look.PALETTES)["id"]},
+                  "set_sunshades": lambda: {"on": rnd.choice([True, False]), "depth": rnd.choice([0.3, 0.5, 0.9])},
+                  "set_parapet": lambda: {"height": rnd.choice([0, 0.9, 1.0, 1.2])},
+                  "set_bands": lambda: {"on": rnd.choice([True, False]), "height": rnd.choice([0.15, 0.3])},
+                  "set_canopy": lambda: {"on": rnd.choice([True, False]), "depth": rnd.choice([0.9, 1.2, 2.0])},
+                  "set_steps": lambda: {"tread": rnd.choice([0.28, 0.3, 0.35])}}[k]()
             op["op"] = k
             before = edits.stable_dump(spec)
             r = edits.apply(spec, op)
@@ -349,6 +358,8 @@ def test_random_edits_never_leave_a_broken_spec():
                 q = quantities.quantities(r["spec"])["check"]
                 assert abs(v["wall"] - q["walls_m3"]) <= 0.01 * q["walls_m3"]
                 assert abs(v["slab"] - q["slabs_m3"]) <= 0.01 * q["slabs_m3"]
+                if "bands_m3" in q:
+                    assert abs(v["band"] - q["bands_m3"]) <= 0.0005 + 1e-9      # the quantities keep 3 decimals
             else:
                 counts["refused"] += 1
                 assert r["refusal"]["code"] in edits.REFUSALS

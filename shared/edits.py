@@ -23,7 +23,7 @@ import json
 import math
 import time
 
-from . import rules
+from . import look, rules
 from .geom import on_segment, signed_area
 from .rules import FILLS, opening_ids, wall_len
 
@@ -115,8 +115,86 @@ OPERATIONS = [
                  "230 mm exterior wall, in the engine and in the quantities.",
                  "Room clear areas change with the wall, and come back as findings when a guideline is crossed."],
      "example": {"op": "set_wall_thickness", "wall": "GF_mid", "thickness": 0.23}},
+    # ---- the look: colours and the elevation kit. These change no wall, room or opening, so they leave the
+    # "custom" flag alone and keep the Design tab's fields in step where it has one.
+    {"name": "set_colour",
+     "summary": "Set the colour of one part of the whole building, or send it back to its default.",
+     "fields": [
+         _f("part", "enum", "The part. wall and accent (the trim) are the two base colours; most other parts follow one of them "
+            "until they get their own colour. See \"parts\" for what each covers.", values=list(look.PART_NAMES)),
+         _f("colour", "colour", "The colour as #RRGGBB, or null to send the part back to its default (for most parts: "
+            "follow the wall or trim colour again).")],
+     "details": ["Glass, interior stairs and the paving round the building keep fixed colours.",
+                 "wall and accent are the same two colours as the Design tab's fields, and the fields follow."],
+     "example": {"op": "set_colour", "part": "accent", "colour": "#2F5545"}},
+    {"name": "set_wall_colour",
+     "summary": "Give one exterior wall its own colour (a feature wall), or clear it.",
+     "fields": [
+         _f("wall", "wall_id", "Id of an exterior wall."),
+         _f("colour", "colour", "The colour as #RRGGBB, or null to clear it (the wall takes the wall colour again)."),
+         _f("all_storeys", "boolean", "true: the same face of the building on every storey (every exterior wall on the same "
+            "footprint edge). Default false: this wall only.", required=False)],
+     "details": ["Interior walls are refused: only the outside of the building has a feature wall.",
+                 "The parapet above keeps the parapet colour."],
+     "example": {"op": "set_wall_colour", "wall": "GF_S", "colour": "#2F5545", "all_storeys": True}},
+    {"name": "apply_palette",
+     "summary": "Apply one of the ready palettes: it sets the walls, trim, window frames, doors, steps and roof in one step.",
+     "fields": [_f("palette", "enum", "Id of a ready palette. See \"palettes\" for names and colours.", values=[p["id"] for p in look.PALETTES])],
+     "details": ["Other part colours go back to their defaults (most follow the wall or trim colour). "
+                 "Feature wall colours stay.",
+                 "One operation, so one undo step."],
+     "example": {"op": "apply_palette", "palette": "green_stone"}},
+    {"name": "set_sunshades",
+     "summary": "Turn the sunshades over outside windows on or off, and set how far they project.",
+     "fields": [
+         _f("on", "boolean", "true to show sunshades over every outside window (not over ventilators)."),
+         _f("depth", "length", "How far a sunshade projects from the wall face. Default 0.5 m.", required=False, unit="m",
+            min=look.LIMITS["sunshade_depth"][0], max=look.LIMITS["sunshade_depth"][1])],
+     "details": ["Every sunshade is 80 mm thick, 80 mm above the window head and 150 mm wider than the window at each side."],
+     "example": {"op": "set_sunshades", "on": True, "depth": 0.6}},
+    {"name": "set_parapet",
+     "summary": "Set the height of the parapet round a flat roof. 0 for no parapet.",
+     "fields": [
+         _f("height", "length", "Parapet height above the roof slab. 0 removes the parapet and its coping.", unit="m",
+            min=look.LIMITS["parapet_height"][0], max=look.LIMITS["parapet_height"][1])],
+     "details": ["Flat roofs only: a gable roof is refused.",
+                 "Outside 1.0 to 1.2 m the rules give the guideline finding parapet."],
+     "example": {"op": "set_parapet", "height": 1.1}},
+    {"name": "set_bands",
+     "summary": "Turn the projecting floor bands on or off, and set their size. A band runs round the building at each upper floor.",
+     "fields": [
+         _f("on", "boolean", "true to draw a band at each upper floor level."),
+         _f("height", "length", "Band height, centred on the slab edge. Default 0.3 m.", required=False, unit="m",
+            min=look.LIMITS["band_height"][0], max=look.LIMITS["band_height"][1]),
+         _f("projection", "length", "How far the band stands out from the wall face. Default 0.075 m.", required=False, unit="m",
+            min=look.LIMITS["band_projection"][0], max=look.LIMITS["band_projection"][1])],
+     "details": ["A building with one storey has no upper floor: on is refused there.",
+                 "The band volume has its own line in the quantities."],
+     "example": {"op": "set_bands", "on": True, "height": 0.3, "projection": 0.075}},
+    {"name": "set_canopy",
+     "summary": "Turn the canopy over the main door on or off, and set its size.",
+     "fields": [
+         _f("on", "boolean", "true to draw the canopy."),
+         _f("depth", "length", "How far the canopy projects from the wall face. Default 1.2 m.", required=False, unit="m",
+            min=look.LIMITS["canopy_depth"][0], max=look.LIMITS["canopy_depth"][1]),
+         _f("side_overhang", "length", "How far it runs past the door at each side. Default 0.5 m.", required=False, unit="m",
+            min=look.LIMITS["canopy_side_overhang"][0], max=look.LIMITS["canopy_side_overhang"][1])],
+     "details": ["Refused when there is no main door on an exterior wall.",
+                 "The canopy is 100 mm thick, 150 mm above the door head."],
+     "example": {"op": "set_canopy", "on": True, "depth": 1.5, "side_overhang": 0.6}},
+    {"name": "set_steps",
+     "summary": "Set the size of the entrance steps down from the main door: tread depth and how far they run past the door.",
+     "fields": [
+         _f("tread", "length", "Depth of each step below the 0.6 m landing at the door. Default 0.3 m.", required=False, unit="m",
+            min=look.LIMITS["step_tread"][0], max=look.LIMITS["step_tread"][1]),
+         _f("side_overhang", "length", "How far the steps run past the door at each side. Default 0.4 m.", required=False, unit="m",
+            min=look.LIMITS["step_side_overhang"][0], max=look.LIMITS["step_side_overhang"][1])],
+     "details": ["Give at least one field. The number of steps comes from the plinth height (at most 160 mm a step).",
+                 "Refused when there is no main door on an exterior wall."],
+     "example": {"op": "set_steps", "tread": 0.35}},
 ]
 OPS = {o["name"]: o for o in OPERATIONS}
+LOOK_OPS = ("set_colour", "set_wall_colour", "apply_palette", "set_sunshades", "set_parapet", "set_bands", "set_canopy", "set_steps")
 
 REFUSALS = {
     "op": "The operation is not one of the known names, or a field is missing, unknown, of the wrong type or out of range.",
@@ -141,11 +219,15 @@ REFUSALS = {
     "stair_cut": "A wall would cut through a stair.",
     "stair_outside": "A stair would end up outside the footprint.",
     "ext_thickness": "Exterior wall thickness is fixed at 230 mm.",
+    "wall_interior": "Only an exterior wall can have its own colour.",
+    "roof_not_flat": "The roof is a gable roof: only a flat roof has a parapet.",
+    "no_upper_floor": "The building has one storey, so there is no upper floor for a band.",
+    "no_main_door": "There is no main door on an exterior wall, so there is no canopy or entrance steps.",
     "rules": "The new spec fails a rule that stops drawings, quantities or a build. The message is the rule's own.",
 }
 
 JSON_TYPES = {"wall_id": "string", "opening_id": "string", "storey_name": "string", "length": "number",
-              "enum": "string", "boolean": "boolean"}
+              "enum": "string", "boolean": "boolean", "colour": ["string", "null"]}
 
 
 def json_schema():
@@ -164,6 +246,8 @@ def json_schema():
                 p["enum"] = list(f["values"])
             if f["type"] in ("wall_id", "opening_id", "storey_name"):
                 p["minLength"] = 1
+            if f["type"] == "colour":
+                p["pattern"] = look.HEX.pattern
             props[f["name"]] = p
             if f["required"]:
                 req.append(f["name"])
@@ -171,20 +255,25 @@ def json_schema():
                  "required": req, "additionalProperties": False}
         if o["name"] == "resize_opening":
             shape["anyOf"] = [{"required": ["width"]}, {"required": ["height"]}, {"required": ["sill"]}]
+        if o["name"] == "set_steps":
+            shape["anyOf"] = [{"required": ["tread"]}, {"required": ["side_overhang"]}]
         shapes.append(shape)
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "SheetZero edit operation", "oneOf": shapes}
 
 
 def schema():
     """Everything a caller needs to form an operation: names, fields, types, units, limits, refusal codes."""
-    return {"version": 1, "units": "metres", "op_field": "op",
+    return {"version": 2, "units": "metres", "op_field": "op",
             "rounding": "Every length is rounded to 1 mm (3 decimals) before it is used.",
             "applies_to": "building",
             "types": {"wall_id": "The id of a wall in spec.walls.",
                       "opening_id": "The id of an opening: its \"id\" field, or <wall id>.o<n> (n counts the openings on that wall in list order, from 1).",
                       "storey_name": "The name of a storey in spec.storeys.",
-                      "length": "A number in metres.", "enum": "One of the listed values.", "boolean": "true or false."},
-            "operations": copy.deepcopy(OPERATIONS), "refusal_codes": dict(REFUSALS), "json_schema": json_schema()}
+                      "length": "A number in metres.", "enum": "One of the listed values.", "boolean": "true or false.",
+                      "colour": "A colour written #RRGGBB (for example #2F5545), or null for the default. Any colour is allowed."},
+            "operations": copy.deepcopy(OPERATIONS), "refusal_codes": dict(REFUSALS), "json_schema": json_schema(),
+            "parts": [{k: p[k] for k in ("name", "label", "doc", "default", "follows")} for p in look.PARTS],
+            "palettes": copy.deepcopy(look.PALETTES)}
 
 
 def _num(v):
@@ -233,9 +322,15 @@ def check_op(op):
         elif t == "boolean":
             if not isinstance(v, bool):
                 raise Refusal("op", "", "%s must be true or false." % k)
+        elif t == "colour":
+            if v is not None and not look.is_colour(v):
+                raise Refusal("op", "", "%s must be written #RRGGBB, for example #2F5545, or be null for the default." % k)
+            v = look.norm(v) if v is not None else None
         out[k] = v
     if name == "resize_opening" and not any(k in out for k in ("width", "height", "sill")):
         raise Refusal("op", "", "resize_opening needs at least one of width, height and sill.")
+    if name == "set_steps" and not any(k in out for k in ("tread", "side_overhang")):
+        raise Refusal("op", "", "set_steps needs at least one of tread and side_overhang.")
     return out
 
 
@@ -676,9 +771,235 @@ def _set_wall_thickness(s, op, notes):
     return "Set wall %s to %s m thick (was %s m)." % (w["id"], _m(op["thickness"]), _m(old)), [w["id"]]
 
 
+# ---------------------------------------------------------------- the look
+def _finish(s):
+    if not isinstance(s.get("finish"), dict):
+        s["finish"] = {}
+    return s["finish"]
+
+
+PARAMS = {"wall": "wall_color", "accent": "accent_color"}
+
+
+def _param(s, key, value, notes, label):
+    """Keep a Design tab field in step with the look, so a rebuild from the fields gives the same look."""
+    p = s.get("params")
+    if isinstance(p, dict) and s.get("kind") == "building" and p.get(key) != value:
+        p[key] = value
+        notes.append("The Design tab's field \"%s\" now reads %s." % (label, value if not isinstance(value, bool) else ("on" if value else "off")))
+
+
+def _label(part):
+    return "trim" if part == "accent" else look.PART[part]["label"].lower()
+
+
+def _set_colour(s, op, notes):
+    part, c = op["part"], op["colour"]
+    old_own, old = look.own(s, part), look.colour(s, part)
+    if old_own == c or (c is None and part in look.TOP_KEYS and old_own == look.PART[part]["default"]):
+        raise Refusal("no_change", "colour:" + part, "The colour of the %s is already %s." % (_label(part), c or "the default"))
+    f = _finish(s)
+    if part in look.TOP_KEYS:
+        if c is None:
+            f.pop(look.TOP_KEYS[part], None)
+        else:
+            f[look.TOP_KEYS[part]] = c
+        _param(s, PARAMS[part], look.colour(s, part), notes, "Wall colour" if part == "wall" else "Accent colour")
+    else:
+        cs = f.get("colours") if isinstance(f.get("colours"), dict) else {}
+        if c is None:
+            cs.pop(part, None)
+        else:
+            cs[part] = c
+        if cs:
+            f["colours"] = cs
+        else:
+            f.pop("colours", None)
+    new = look.colour(s, part)
+    if c is None:
+        p = look.PART[part]
+        if p["follows"]:
+            desc = "The %s follow the %s again: %s (was %s)." % (_label(part), _label(p["follows"]), new, old)
+        else:
+            desc = "The %s are back to the default colour: %s (was %s)." % (_label(part), new, old)
+    else:
+        desc = "Set the colour of the %s to %s (was %s)." % (_label(part), new, old)
+    return desc, ["colour:" + part]
+
+
+def _face_walls(s, W):
+    """Every exterior wall on the same footprint edge as W, on every storey."""
+    fp = s["footprint"]
+    n = len(fp)
+    k = next((i for i in range(n) if on_segment(W["start"], fp[i], fp[(i + 1) % n], TOL) and on_segment(W["end"], fp[i], fp[(i + 1) % n], TOL)), None)
+    if k is None:
+        raise Refusal("wall_not_on_footprint", W["id"], "Exterior wall %s does not sit on an edge of the footprint, so it has no face "
+                      "on other storeys. Colour it alone." % W["id"])
+    a, b = fp[k], fp[(k + 1) % n]
+    return [w for w in s["walls"] if w.get("type") == "ext" and on_segment(w["start"], a, b, TOL) and on_segment(w["end"], a, b, TOL)]
+
+
+def _set_wall_colour(s, op, notes):
+    W = _wall(s, op["wall"])
+    if W.get("type") != "ext":
+        raise Refusal("wall_interior", W["id"], "Wall %s is an interior wall. Only an exterior wall can have its own colour." % W["id"])
+    c = op["colour"]
+    walls = _face_walls(s, W) if op.get("all_storeys") else [W]
+    todo = [w for w in walls if (look.norm(w["colour"]) if look.is_colour(w.get("colour")) else None) != c]
+    if not todo:
+        raise Refusal("no_change", W["id"], "Wall %s %s." % (W["id"], ("is already %s" % c) if c else "has no colour of its own")
+                      if len(walls) == 1 else "Every wall on that face %s." % (("is already %s" % c) if c else "already takes the wall colour"))
+    for w in todo:
+        if c is None:
+            w.pop("colour", None)
+        else:
+            w["colour"] = c
+    ids = [w["id"] for w in todo]
+    others = [i for i in ids if i != W["id"]]
+    if c is None:
+        desc = "Cleared the colour of wall %s: it takes the wall colour %s again." % (W["id"], look.colour(s, "wall"))
+    else:
+        desc = "Set wall %s to %s." % (W["id"], c)
+    if others:
+        desc += " The same face on every storey: %s." % ", ".join(others)
+    return desc, ids
+
+
+def _apply_palette(s, op, notes):
+    p = look.PALETTE[op["palette"]]
+    before = {k: look.own(s, k) for k in look.PART_NAMES}
+    f = _finish(s)
+    cs = {}
+    for part, c in p["colours"].items():
+        if part in look.TOP_KEYS:
+            f[look.TOP_KEYS[part]] = c
+        elif c != look.PART[part]["default"]:
+            cs[part] = c
+    if cs:
+        f["colours"] = cs
+    else:
+        f.pop("colours", None)
+    _param(s, "wall_color", f["wall"], notes, "Wall colour")
+    _param(s, "accent_color", f["accent"], notes, "Accent colour")
+    after = look.colours(s)
+    moved = [k for k in look.PART_NAMES if before[k] != look.own(s, k)]       # the parts whose own colour was set or cleared
+    desc = "Applied the palette \"%s\": walls %s, trim %s, window frames %s, doors %s." % (
+        p["name"], after["wall"], after["accent"], after["frame"], after["door"])
+    return desc, ["colour:" + k for k in moved] or ["colour:wall"]
+
+
+def _onoff(v):
+    return "on" if v else "off"
+
+
+def _set_sunshades(s, op, notes):
+    on0, d0 = look.sunshades(s)
+    on, d = op["on"], op.get("depth", d0)
+    f = _finish(s)
+    if on == on0 and abs(d - d0) < 0.0005:
+        raise Refusal("no_change", "sunshades", "Sunshades are already %s%s." % (_onoff(on), (", %s m deep" % _m(d)) if on else ""))
+    f["sunshades"] = on
+    if "depth" in op:
+        f["sunshade_depth"] = d
+    _param(s, "sunshades", on, notes, "Sunshades over windows")
+    if on:
+        desc = "Sunshades on, %s m deep (was %s%s)." % (_m(d), _onoff(on0), (", %s m" % _m(d0)) if on0 else "")
+    else:
+        desc = "Sunshades off (was on, %s m deep)." % _m(d0) if on0 else "Sunshades off."
+    return desc, ["sunshades"]
+
+
+def _set_parapet(s, op, notes):
+    roof = s.get("roof")
+    if isinstance(roof, dict) and roof.get("type", "flat") == "gable":
+        raise Refusal("roof_not_flat", "roof", "The roof is a gable roof. Only a flat roof has a parapet.")
+    if not isinstance(roof, dict):
+        roof = s["roof"] = {"type": "flat"}
+    old = roof.get("parapet_height", 1.0)
+    h = op["height"]
+    if abs(h - old) < 0.0005:
+        raise Refusal("no_change", "roof", "The parapet is already %s m high." % _m(old))
+    roof["parapet_height"] = h
+    acc = s.get("acceptance")
+    if isinstance(acc, dict) and _num(acc.get("height")):
+        acc["height"] = round(acc["height"] + h - old, 3)
+        notes.append("acceptance.height is now %s." % _m(acc["height"]))
+    _param(s, "parapet", h, notes, "Parapet")
+    if h == 0:
+        return "Removed the parapet and its coping (was %s m high)." % _m(old), ["roof"]
+    return "Set the parapet to %s m high (was %s m)." % (_m(h), _m(old) if old else "none"), ["roof"]
+
+
+def _kit(s, key, op, fields, now):
+    """Merge an on/size operation into finish[key]. Returns (old, new) as full dicts."""
+    old = dict(now)
+    new = dict(now)
+    for k in fields:
+        if k in op:
+            new[k] = op[k]
+    if all((abs(new[k] - old[k]) < 0.0005) if not isinstance(old[k], bool) else new[k] == old[k] for k in old):
+        return old, None
+    _finish(s)[key] = new
+    return old, new
+
+
+def _set_bands(s, op, notes):
+    if op["on"] and len(s["storeys"]) < 2:
+        raise Refusal("no_upper_floor", "bands", "The building has one storey, so there is no upper floor for a band.")
+    old, new = _kit(s, "bands", op, ("on", "height", "projection"), look.bands(s))
+    if new is None:
+        raise Refusal("no_change", "bands", "Floor bands are already %s%s." % (
+            _onoff(old["on"]), (", %s m high and %s m proud" % (_m(old["height"]), _m(old["projection"]))) if old["on"] else ""))
+    n = len(s["storeys"]) - 1
+    if new["on"]:
+        desc = "Floor bands on at %d upper floor%s, %s m high and %s m proud of the wall." % (n, "s" if n != 1 else "", _m(new["height"]), _m(new["projection"]))
+    elif old["on"]:
+        desc = "Floor bands off."
+    else:
+        desc = "Floor bands stay off. When on they will be %s m high and %s m proud." % (_m(new["height"]), _m(new["projection"]))
+    return desc, ["bands"]
+
+
+def _main_door(s):
+    walls = {w["id"]: w for w in s.get("walls", [])}
+    for o in s.get("openings", []):
+        f = o.get("fill") or {}
+        if f.get("type") == "door" and f.get("main") and (walls.get(o.get("wall")) or {}).get("type") == "ext":
+            return o
+    raise Refusal("no_main_door", "canopy", "There is no main door on an exterior wall, so there is no canopy or entrance steps.")
+
+
+def _set_canopy(s, op, notes):
+    _main_door(s)
+    old, new = _kit(s, "canopy", op, ("on", "depth", "side_overhang"), look.canopy(s))
+    if new is None:
+        raise Refusal("no_change", "canopy", "The canopy is already %s%s." % (
+            _onoff(old["on"]), (", %s m deep and %s m past the door at each side" % (_m(old["depth"]), _m(old["side_overhang"]))) if old["on"] else ""))
+    if new["on"]:
+        desc = "Door canopy on, %s m deep and %s m past the door at each side (was %s%s)." % (
+            _m(new["depth"]), _m(new["side_overhang"]), _onoff(old["on"]),
+            (", %s m and %s m" % (_m(old["depth"]), _m(old["side_overhang"]))) if old["on"] else "")
+    else:
+        desc = "Door canopy off."
+    return desc, ["canopy"]
+
+
+def _set_steps(s, op, notes):
+    _main_door(s)
+    old, new = _kit(s, "steps", op, ("tread", "side_overhang"), look.steps(s))
+    if new is None:
+        raise Refusal("no_change", "steps", "The entrance steps already have a %s m tread and run %s m past the door at each side."
+                      % (_m(old["tread"]), _m(old["side_overhang"])))
+    return ("Entrance steps: %s m tread, %s m past the door at each side (was %s m and %s m)."
+            % (_m(new["tread"]), _m(new["side_overhang"]), _m(old["tread"]), _m(old["side_overhang"]))), ["steps"]
+
+
 HANDLERS = {"move_wall": _move_wall, "add_opening": _add_opening, "move_opening": _move_opening,
             "resize_opening": _resize_opening, "remove_opening": _remove_opening,
-            "set_storey_height": _set_storey_height, "set_wall_thickness": _set_wall_thickness}
+            "set_storey_height": _set_storey_height, "set_wall_thickness": _set_wall_thickness,
+            "set_colour": _set_colour, "set_wall_colour": _set_wall_colour, "apply_palette": _apply_palette,
+            "set_sunshades": _set_sunshades, "set_parapet": _set_parapet, "set_bands": _set_bands,
+            "set_canopy": _set_canopy, "set_steps": _set_steps}
 assert set(HANDLERS) == set(OPS)
 
 
@@ -716,7 +1037,14 @@ def apply(spec, op):
         if n:
             notes.append("Wrote a stable id into %d opening%s that had none." % (n, "s" if n > 1 else ""))
         desc, changed = HANDLERS[clean["op"]](new, clean, notes)
-        if not new.get("custom"):
+        if clean["op"] in LOOK_OPS:
+            ref = copy.deepcopy(spec)
+            _write_ids(ref)
+            if stable_dump(new) == stable_dump(ref):
+                msg = ("The palette \"%s\" is already in use." % look.PALETTE[clean["palette"]]["name"]) if clean["op"] == "apply_palette" \
+                    else "That would not change anything."
+                raise Refusal("no_change", changed[0] if changed else "", msg)
+        elif not new.get("custom"):
             new["custom"] = True
             notes.append("Marked the spec as custom: changing a field on the Design tab would rebuild it and drop this edit.")
         after = rules.validate(new)
